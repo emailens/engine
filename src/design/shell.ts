@@ -284,7 +284,7 @@ export const CLIENT_SHELLS: Record<string, ClientShell> = {
   "outlook-android": {
     fontFamily: "Roboto, 'Segoe UI', Helvetica, Arial, sans-serif",
     paneBg: "#ffffff",
-    paneBgDark: "#111111",
+    paneBgDark: "#141414",
     paddingX: 16,
     paddingY: 0,
     extraCss: "line-height:normal;",

@@ -120,8 +120,9 @@ export function simulateDarkMode(
 
     case "outlook-ios":
     case "outlook-android":
-      // Litmus 2025-02: partial invert; [data-ogsc] is partial (light BGs darkened).
-      applyColorInversion($, "partial", clientId);
+      // Android is measured: see outlookAndroidColor. ponytail: iOS is not, and
+      // keeps Litmus 2025-02's partial invert; [data-ogsc] is partial there.
+      applyColorInversion($, clientId === "outlook-android" ? "outlook-android" : "partial", clientId);
       if (!html.includes("prefers-color-scheme")) {
         warnings.push({
           severity: "info",
@@ -268,7 +269,8 @@ const MEASURED_CANVAS: Record<string, { bg: string; fg: string }> = {
   // Same sheet, 2026-11-13, each app's own window colour. Black flips to white too.
   "gmail-android": { bg: "#121318", fg: "#ffffff" },
   "yahoo-mail-android": { bg: "#121212", fg: "#ffffff" },
-  // ponytail: fg unmeasured; unset text is black, which maps here.
+  // ponytail: fg unmeasured on both; unset text is black, which maps here.
+  "outlook-android": { bg: "#141414", fg: "#ffffff" },
   "yahoo-mail": { bg: "#323232", fg: "#fdfdfd" },
 };
 
@@ -365,6 +367,44 @@ function outlookMacColor(value: string, role: "fg" | "bg"): string | null {
   if (role === "fg") return withLabLightness(c, (l) => Math.max(l, 100 - 0.772 * l), D65);
   if (c.r === c.g && c.g === c.b) return withLabLightness(c, (l) => Math.min(l, 88.5 - 0.772 * l), D65);
   return withLabLightness(c, () => 34.6, D65);
+}
+
+const OUTLOOK_ANDROID_PANE = { r: 0x14, g: 0x14, b: 0x14 };
+const OUTLOOK_ANDROID_BG_L = 32.52;
+const OUTLOOK_ANDROID_GREYS: [number, number][] = [
+  [100, 100], [102, 106], [120, 118], [125, 115], [150, 93], [200, 55], [255, 20],
+];
+const luminanceOf = (c: { r: number; g: number; b: number }) => relativeLuminance(c.r, c.g, c.b);
+const lightnessOf = (c: { r: number; g: number; b: number }) => 116 * labF(luminanceOf(c)) - 16;
+
+/**
+ * Outlook for Android, measured on 2,270 cells of probe sheet 27-dark-grid
+ * (emailens.dev apps/app/fidelity/probes/dark-grid.ts, 2026-12-17): all within
+ * 3/255, with the constants fitted on 1,602 of them. Like Outlook for Mac it works on
+ * CIELAB lightness and keeps a and b. Text with 4.5:1 on the app's dark pane is
+ * kept; other text flips, or near that line gains the pane's own lightness.
+ * Text does not depend on its background. A coloured background goes to one
+ * lightness, corrected once for what clipping to sRGB added. A pure grey
+ * follows the measured table, kept up to #646464.
+ * ponytail: borders follow the background rule, unmeasured.
+ */
+function outlookAndroidColor(value: string, role: "fg" | "bg"): string | null {
+  const c = parseColor(value);
+  if (!c || c.a === 0) return null;
+  if (role === "fg") {
+    const contrast = (luminanceOf(c) + 0.05) / (luminanceOf(OUTLOOK_ANDROID_PANE) + 0.05);
+    if (contrast >= 4.5) return null;
+    return withLabLightness(c, (l) => Math.max(100 - 0.873 * l, l + lightnessOf(OUTLOOK_ANDROID_PANE)), D65);
+  }
+  if (c.r === c.g && c.g === c.b) {
+    const i = OUTLOOK_ANDROID_GREYS.findIndex(([from]) => from >= c.r);
+    if (i === 0) return null;
+    const [[x0, y0], [x1, y1]] = [OUTLOOK_ANDROID_GREYS[i - 1], OUTLOOK_ANDROID_GREYS[i]];
+    const v = Math.round(y0 + ((y1 - y0) * (c.r - x0)) / (x1 - x0));
+    return hex({ r: v, g: v, b: v });
+  }
+  const clipped = parseColor(withLabLightness(c, () => OUTLOOK_ANDROID_BG_L, D65))!;
+  return withLabLightness(c, () => 2 * OUTLOOK_ANDROID_BG_L - lightnessOf(clipped), D65);
 }
 
 /**
@@ -480,12 +520,13 @@ function toHsl(c: { r: number; g: number; b: number }) {
   return { h: sector * 60, s: range / (1 - Math.abs(2 * l - 1)), l };
 }
 
-type InversionMode = "full" | "partial" | "android-webview" | "yahoo-web" | "outlook-macos" | "outlook-classic" | "apple-invert-lightness";
+type InversionMode = "full" | "partial" | "android-webview" | "yahoo-web" | "outlook-macos" | "outlook-android" | "outlook-classic" | "apple-invert-lightness";
 
 function invertColor(value: string, mode: InversionMode, clientId?: string, role: "fg" | "bg" = "bg"): string | null {
   if (mode === "android-webview") return androidWebViewColor(value, role);
   if (mode === "yahoo-web") return yahooWebColor(value, role);
   if (mode === "outlook-macos") return outlookMacColor(value, role);
+  if (mode === "outlook-android") return outlookAndroidColor(value, role);
   if (mode === "outlook-classic") return outlookClassicColor(value);
   if (mode === "apple-invert-lightness") return appleMailColor(value, role, clientId);
   const pinned = clientId && SAMPLED_DARK[clientId]?.[value.trim().replace("#", "").toLowerCase()];

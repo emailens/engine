@@ -556,11 +556,11 @@ describe("simulateDarkMode", () => {
     expect(infoWarning).toBeDefined();
   });
 
-  test("outlook-android applies partial inversion", () => {
+  test("outlook-android flips dark text and says so", () => {
     const html = `<html><body style="background-color: #ffffff;"><p style="color: #000000;">Test</p></body></html>`;
     const result = simulateDarkMode(html, "outlook-android");
-    // Partial inversion: very dark text (#000) → #d4d4d4
-    expect(result.html).toContain("#d4d4d4");
+    // Measured on the real app (outlook-android-dark.test.ts): black → white
+    expect(result.html).toContain("color: #ffffff");
     const infoWarning = result.warnings.find(
       (w) => w.message.includes("Outlook Android")
     );
