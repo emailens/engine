@@ -91,6 +91,8 @@ const INVISIBLE_ONLY = /^[\s\u00a0\u00ad\u034f\u200b-\u200d\u2007\ufeff]+$/;
 const LIST_TRAILING_PX = 18;
 /** Where a list's text starts: padding-left is not read (list probe, 2026-11-02). */
 const LIST_TEXT_INDENT_PX = 48;
+/** Where a list's background starts, left of its bullet (01 c16; 30 c18 to c23). */
+const LIST_PAINT_PX = 24;
 
 /** Word draws no border wider than 6pt, which is 8px. A 10px border measured 8px (01 c21, c22; 05 c20). */
 const MAX_BORDER_PX = 8;
@@ -106,8 +108,8 @@ const flattenMargin = (value: string) =>
     .map((part) => (part === "auto" || /^-/.test(part) ? "0" : part))
     .join(" ");
 
-/** flattenMargin for a div: `auto` and a negative top or bottom go to 0, a
- * negative side stays. Shorthand parts are top, right, bottom, left. */
+/** flattenMargin for a div holding blocks: `auto` and a negative top or bottom go
+ * to 0, a negative side stays. Shorthand parts are top, right, bottom, left. */
 const flattenDivMargin = (prop: string, value: string) => {
   if (prop === "margin-left" || prop === "margin-right") return value.trim() === "auto" ? "0" : value;
   if (prop !== "margin") return flattenMargin(value);
@@ -115,6 +117,12 @@ const flattenDivMargin = (prop: string, value: string) => {
   const vertical = (i: number) => i === 0 || (i === 2 && parts.length >= 3);
   return parts.map((part, i) => (part === "auto" || (/^-/.test(part) && vertical(i)) ? "0" : part)).join(" ");
 };
+
+/** True when every line in the element belongs to a table or a list. */
+function holdsOnlyBlocks($: CheerioAPI, el: Element): boolean {
+  const own = $(el).clone();
+  return own.find("table,ul,ol").remove().length > 0 && !/\S/.test(own.text());
+}
 
 /**
  * True when the element has no line of text for a background to sit behind.
@@ -172,41 +180,41 @@ function specificity(selector: string): number {
  * 2026-10-22). Only the rule that wins can send Word to Times New Roman.
  */
 function fontFaceWinners($: CheerioAPI, faces: Faces): Map<Element, string> {
-  const best = new Map<Element, { weight: number; family: string | null }>();
+  return new Map(
+    [...ruleWinners($, "font-family", (value, selector, el) => {
+      // Word ignores `*`, even `!important` inside [if mso]: text keeps the
+      // family it inherits, or Word's default (probe outlook-word-flow,
+      // 2026-10-31). The browser would apply it, so it is cancelled per element.
+      if (selector !== "*") return wordFamily(value, faces);
+      return $(el).parents("[style*='font-family']").length > 0 ? "inherit" : WORD_DEFAULT;
+    })].filter((won): won is [Element, string] => won[1] !== null),
+  );
+}
+
+/**
+ * For each element a <style> rule sets `prop` on, what `read` makes of the rule
+ * that wins: `!important`, then specificity, then the later rule.
+ */
+function ruleWinners<T>($: CheerioAPI, prop: string, read: (value: string, selector: string, el: Element) => T): Map<Element, T> {
+  const best = new Map<Element, { weight: number; read: T }>();
+  const important = new RegExp(String.raw`(?:^|[;\s])${prop}\s*:[^;]*!important`, "i");
   let order = 0;
   $("style").each((_, block) => {
     for (const { selector, body } of topLevelRules($(block).html() ?? "")) {
-      const family = parseInlineStyle(body.replace(/!important/gi, "")).get("font-family");
-      if (family === undefined) continue;
-      const important = /font-family\s*:[^;]*!important/i.test(body);
-      const drawn = wordFamily(family, faces);
+      const value = parseInlineStyle(body.replace(/!important/gi, "")).get(prop);
+      if (value === undefined) continue;
       order++;
-      for (const one of selector.split(",")) {
-        if (!one.trim() || IGNORED_BY_WORD.test(one)) continue;
-        // Word ignores `*`, even `!important` inside [if mso]: text keeps the
-        // family it inherits, or Word's default (probe outlook-word-flow,
-        // 2026-10-31). The browser would apply it, so it is cancelled per element.
-        const universal = one.trim() === "*";
-        const family = universal ? WORD_DEFAULT : drawn;
-        let matched: Element[];
-        try {
-          matched = $(one).toArray() as Element[];
-        } catch {
-          continue;
-        }
+      for (const one of selector.split(",").map((part) => part.trim())) {
         // Order breaks ties inside a specificity, specificity inside importance.
-        const weight = (important ? 1e12 : 0) + specificity(one.trim()) * 1e5 + order;
-        for (const el of matched) {
+        const weight = (important.test(body) ? 1e12 : 0) + specificity(one) * 1e5 + order;
+        for (const el of matchedByWord($, one)) {
           const was = best.get(el);
-          const inherited = universal && $(el).parents("[style*='font-family']").length > 0;
-          if (!was || weight > was.weight) best.set(el, { weight, family: inherited ? "inherit" : family });
+          if (!was || weight > was.weight) best.set(el, { weight, read: read(value, one, el) });
         }
       }
     }
   });
-  const out = new Map<Element, string>();
-  for (const [el, w] of best) if (w.family) out.set(el, w.family);
-  return out;
+  return new Map([...best].map(([el, won]) => [el, won.read]));
 }
 
 /** Selector forms Word was measured to ignore (probe sheet 07-style-delivery, c04, c06-c09, c11, c14). */
@@ -238,20 +246,23 @@ function overrideStylesheetRules($: CheerioAPI, faces: Faces): void {
   for (const [el, family] of drawnBy)
     if ($(el).closest("body").length && !/font-family/i.test($(el).attr("style") ?? ""))
       override(el, `font-family:${family}!important`);
+  // `display:none` from a class hides a div's text but not a table in it, the
+  // same as inline (07 c19; 30 c10 to c15, 2026-12-17). The browser hides both,
+  // so the div is shown again and marked for the mso-hide pass, which hides the
+  // text and keeps the table.
+  for (const [el, display] of ruleWinners($, "display", (value) => value))
+    if (display === "none" && el.name === "div" && !/display\s*:/i.test($(el).attr("style") ?? "") && $(el).find("table").length)
+      override(el, "display:block!important;mso-hide:all");
   $("style").each((_, block) => {
     for (const { selector, body } of topLevelRules($(block).html() ?? "")) {
       const props = parseInlineStyle(body.replace(/!important/gi, ""));
       const hasPadding = PADDING.some((prop) => props.has(prop));
       const hasSize = props.has("width") || props.has("height");
       const hasBackground = props.has("background") || props.has("background-color");
-      const hides = props.get("display") === "none";
-      if (!hasPadding && !hasSize && !hasBackground && !hides) continue;
+      if (!hasPadding && !hasSize && !hasBackground) continue;
       for (const one of selector.split(",")) {
         for (const el of matchedByWord($, one)) {
           const tag = el.tagName?.toLowerCase();
-          // A class `display:none` hides a div and a table on today's Outlook
-          // Classic (Preflight probe 2026-10-31, case B), as the browser does,
-          // so nothing is overridden. 07 c19 / 09 c25 drew them on older builds.
           if (hasPadding && (tag === "div" || tag === "p" || tag === "span" || tag === "a"))
             override(el, "padding:0!important");
           if (hasSize && (tag === "div" || tag === "span")) {
@@ -449,6 +460,48 @@ function hasBorder(props: Map<string, string>): boolean {
   return false;
 }
 
+/**
+ * A table in a list item ends the list in Word. The bullet keeps a line of its
+ * own, empty when the item has no text, then the space that follows a list, then
+ * the table; the next item starts a new list a line below (01 c16; 30 c18 to
+ * c23, 2026-12-17). The list's background paints those lines only, so it moves
+ * from `listProps` onto them. Returns whether the list ends with a table.
+ */
+function breakListAtTables($: CheerioAPI, list: Element, listProps: Map<string, string>, gap: number): boolean {
+  const items = $(list).children("li").toArray();
+  if (!items.some((item) => $(item).children("table").length)) return false;
+  const paint = takeListPaint(listProps);
+  let afterTable = false;
+  for (const item of items) {
+    if (afterTable) $(item).attr("style", `${$(item).attr("style") ?? ""};margin-top:${gap}px`.replace(/^;/, ""));
+    const contents = $(item).contents().toArray();
+    const at = contents.findIndex((node) => node.type === "tag" && node.name === "table");
+    const hasTable = at >= 0;
+    afterTable = hasTable && !$(contents.slice(at)).not("table").text().trim();
+    const style = hasTable ? [...paint, `margin-bottom:${gap}px`] : paint;
+    if (style.length) wrapLines($, item, hasTable ? contents.slice(0, at) : contents, style.join(";"));
+  }
+  return afterTable;
+}
+
+/** Take the background off a list's style, as the declarations that paint one of its lines. */
+function takeListPaint(listProps: Map<string, string>): string[] {
+  const paint: string[] = [];
+  for (const prop of ["background", "background-color"]) {
+    const value = listProps.get(prop);
+    if (value !== undefined) paint.push(`${prop}:${value}`);
+    listProps.delete(prop);
+  }
+  return paint.length ? [...paint, `margin-left:-${LIST_PAINT_PX}px`, `padding-left:${LIST_PAINT_PX}px`] : [];
+}
+
+/** Put the first `lines` of a list item in a div of their own: an empty line when they show nothing. */
+function wrapLines($: CheerioAPI, item: Element, lines: AnyNode[], style: string): void {
+  const line = $("<div>").attr("style", style).append($(lines));
+  if (!line.text().trim() && !line.find("img").length) line.html("&nbsp;");
+  $(item).prepend(line);
+}
+
 /** A cell's left padding in px, from padding-left or the padding shorthand. */
 function leftPadding(props: Map<string, string>): number {
   const own = props.get("padding-left");
@@ -564,12 +617,20 @@ export function applyWordBoxModel($: CheerioAPI): void {
       // on a table either: align, a parent's align or <center> does (probe
       // outlook-table-centre, 2026-10-31). A negative value does not pull the
       // box up (01 c17, c19, c20).
-      // On a div a negative side margin does move it: a list in
-      // <div style="margin-left:-20px"> sat 20px further left in real Outlook
-      // Classic (guYL7gkFIgOm, run 2zHY5TVR71vV, 2026-11-06).
+      // On a div a negative side margin does move a list or a table in it
+      // (guYL7gkFIgOm, run 2zHY5TVR71vV, 2026-11-06; 30 c26), but not a line of
+      // text (30 c25, c27; 31 c02). What it pulls out of its cell is cut at the
+      // cell's edge (03 c24, 30 c24).
+      const moves = tag === "div" && holdsOnlyBlocks($, el);
       for (const prop of MARGIN) {
         const value = props.get(prop);
-        if (value !== undefined) props.set(prop, tag === "div" ? flattenDivMargin(prop, value) : flattenMargin(value));
+        if (value !== undefined) props.set(prop, moves ? flattenDivMargin(prop, value) : flattenMargin(value));
+      }
+      if (moves && MARGIN.some((prop) => /(?:^|\s)-/.test(props.get(prop) ?? ""))) {
+        const cell = $(el).closest("td,th");
+        const cellStyle = parseInlineStyle(cell.attr("style") ?? "");
+        cellStyle.set("clip-path", "inset(0)");
+        cell.attr("style", serializeStyle(cellStyle));
       }
       // A table with align="center" loses its vertical margins, at any depth
       // (probe outlook-word-flow margin, 2026-11-01: rows 2, 4, 5 and 7).
@@ -595,6 +656,13 @@ export function applyWordBoxModel($: CheerioAPI): void {
     const family = props.get("font-family");
     const drawn = family === undefined ? null : wordFamily(family, faces);
     if (drawn) props.set("font-family", drawn);
+    // A face the reader does not have, with nothing after it, draws in Cambria,
+    // not the browser's Times (04 c23; 30 c29, c58 to c62, 2026-12-17). Added
+    // as a fallback, so a face that is installed still draws.
+    const alone = props.get("font-family") ?? "";
+    if (/^\s*(?:''|"")\s*$/.test(alone)) props.delete("font-family");
+    else if (alone && !alone.includes(",") && !/^\s*(?:sans-serif|serif|monospace|cursive|fantasy|inherit|initial|unset|revert)\b/i.test(alone))
+      props.set("font-family", alone.replace(/\s*(!important)?\s*$/i, ",Cambria$1"));
     // A generic family on the body or a cell reaches the text as Word's default:
     // Neon's and Mobbin's `sans-serif` drew Aptos where the same value on a <p>
     // drew Arial (round 2 tuning, 2026-10-31).
@@ -745,29 +813,19 @@ export function applyWordBoxModel($: CheerioAPI): void {
     $(node).attr("style", serializeStyle(props));
   });
 
-  // A nested table hangs its first cell's left padding out to the left: Word
-  // lines the cell's text up with the text around the table. foodpanda's code
-  // pill (a dark cell, padding 4px 12px, under "40% off") started 12px left of
-  // that text on the real device (emailens agreement run, 2026-10-28). Only a
-  // painted cell shows it. Shifted, not margined: the app pins table margins.
-  // ponytail: one observation; top-level tables and right padding not checked.
-  // Only a shrink-wrapped table hangs: a sized or centred one (an email's
-  // container, a 100% column row) is placed by its width, not by the text, and
-  // shifting it slid whole emails left in the simulation (visual check, 2026-10-29).
-  $("td table, th table").each((_, node) => {
-    const table = node as Element;
-    const own = parseInlineStyle($(table).attr("style") || "");
-    if ($(table).attr("width") || own.has("width") || /center/i.test($(table).attr("align") || "")) return;
-    const cell = $(table).find("> tr > td, > tbody > tr > td").first();
-    if (!cell.length) return;
-    const cellProps = parseInlineStyle(cell.attr("style") || "");
-    if (!cell.attr("bgcolor") && !cellProps.has("background") && !cellProps.has("background-color")) return;
-    const left = leftPadding(cellProps);
+  // Inside a VML text box a nested table skips its cell's left padding: it
+  // starts at the cell's edge, whatever its width or alignment (30 c34, 31 c04
+  // to c06, 2026-12-17). foodpanda's code pill showed it first (2026-10-28).
+  // Outside a text box it sits where the cell puts it (01 c09, c11, c29; 30 c01
+  // to c09). Shifted, not margined: the app pins table margins.
+  $("v\\:textbox td table, v\\:textbox th table").each((_, node) => {
+    const table = $(node);
+    const left = leftPadding(parseInlineStyle(table.closest("td,th").attr("style") || ""));
     if (left <= 0) return;
-    const props = parseInlineStyle($(table).attr("style") || "");
+    const props = parseInlineStyle(table.attr("style") || "");
     props.set("position", "relative");
     props.set("left", `-${left}px`);
-    $(table).attr("style", serializeStyle(props));
+    table.attr("style", serializeStyle(props));
   });
 
   // Images get their own pass: most carry no style attribute at all.
@@ -854,8 +912,14 @@ export function applyWordBoxModel($: CheerioAPI): void {
     // Nested in an item, it sits straight under the item's text (f93z, 2026-11-05).
     const nested = el.parent?.type === "tag" && el.parent.name === "li";
     props.set("margin-top", afterBreak || (previous && !tight && !nested) ? "1lh!important" : "0!important");
-    props.set("margin-bottom", tight ? "0!important" : `${LIST_TRAILING_PX}px!important`);
+    const endsInTable = breakListAtTables($, el, props, tight ? 0 : LIST_TRAILING_PX);
+    props.set("margin-bottom", tight || endsInTable ? "0!important" : `${LIST_TRAILING_PX}px!important`);
     props.set("padding-left", `${LIST_TEXT_INDENT_PX}px!important`);
+    if (props.has("background") || props.has("background-color")) {
+      props.set("border-left", `${LIST_PAINT_PX}px solid transparent`);
+      props.set("background-clip", "padding-box");
+      props.set("padding-left", `${LIST_TEXT_INDENT_PX - LIST_PAINT_PX}px!important`);
+    }
     $(el).attr("style", serializeStyle(props));
   });
 

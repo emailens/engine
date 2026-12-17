@@ -64,13 +64,24 @@ describe("Word box model", () => {
     expect(tag(word(`<div id="t" style="margin-top:-10px">text</div>`), 'id="t"')).toMatch(/margin-top:\s*0/);
   });
 
-  test("a negative side margin on a div moves it (guYL7gkFIgOm, run 2zHY5TVR71vV)", () => {
+  test("a negative side margin on a div moves a list or a table in it, not its text (30 c24-c27, 31)", () => {
     // A list in <div style="margin-left:-20px"> sat 20px left of the 48px
     // indent in real Outlook Classic, on the provider's device and on local
-    // Outlook at 125% alike (2026-11-06). Top and bottom stay flattened.
-    expect(tag(word(`<div id="t" style="margin-left:-20px">text</div>`), 'id="t"')).toMatch(/margin-left:\s*-20px/);
-    expect(tag(word(`<div id="t" style="margin:-10px -20px">text</div>`), 'id="t"')).toMatch(/margin:\s*0 -20px/);
-    expect(tag(word(`<div id="t" style="margin:-5px auto">text</div>`), 'id="t"')).toMatch(/margin:\s*0 0/);
+    // Outlook at 125% alike (guYL7gkFIgOm, 2026-11-06). Top and bottom stay flattened.
+    for (const inner of ["<ul><li>x</li></ul>", TABLE]) {
+      expect(tag(word(`<div id="t" style="margin-left:-20px">${inner}</div>`), 'id="t"')).toMatch(/margin-left:\s*-20px/);
+      expect(tag(word(`<div id="t" style="margin:-10px -20px">${inner}</div>`), 'id="t"')).toMatch(/margin:\s*0 -20px/);
+    }
+    for (const inner of ["text", "<p>text</p>", `text${TABLE}`])
+      expect(tag(word(`<div id="t" style="margin-left:-20px">${inner}</div>`), 'id="t"')).toMatch(/margin-left:\s*0/);
+    expect(tag(word(`<div id="t" style="margin:-5px auto">${TABLE}</div>`), 'id="t"')).toMatch(/margin:\s*0 0/);
+  });
+
+  test("a table pulled out of its cell is cut at the cell's edge (03 c24)", () => {
+    const cell = (style: string) =>
+      tag(word(`<table><tr><td id="c"><div style="${style}">${TABLE}</div></td></tr></table>`), 'id="c"');
+    expect(cell("margin-left:-20px")).toMatch(/clip-path:\s*inset\(0\)/);
+    expect(cell("margin-left:20px")).not.toContain("clip-path");
   });
 
   test("a margin given in lengths is kept on a div (01 c12)", () => {
@@ -497,25 +508,89 @@ describe("Word box model", () => {
 });
 
 describe("a nested table in Word", () => {
-  // foodpanda's code pill started its cell padding left of the text above it (2026-10-28).
-  test("hangs a painted first cell's left padding out to the left", () => {
-    const out = word(
-      `<table><tr><td style="padding:0 14px"><table id="pill"><tr><td bgcolor="#2E2A2B" style="padding:4px 12px">code</td></tr></table></td></tr></table>`,
+  // Probe sheet 30 on today's Outlook Classic, 2026-12-17. foodpanda's code
+  // pill, which sat left of the text above it (2026-10-28), is in a text box.
+  const PILL = '<table id="pill"><tr><td bgcolor="#2E2A2B" style="padding:4px 12px">code</td></tr></table>';
+  const textBox = (inner: string) =>
+    word(
+      `<!--[if mso]><v:rect xmlns:v="urn:schemas-microsoft-com:vml" style="width:300px;height:60px"><v:textbox inset="0,0,0,0"><![endif]--><table id="outer" width="300"><tr><td style="padding:0 40px">${inner}</td></tr></table><!--[if mso]></v:textbox></v:rect><![endif]-->`,
     );
-    expect(tag(out, 'id="pill"')).toMatch(/left:\s*-12px/);
-    const plain = word(
-      `<table><tr><td><table id="t"><tr><td style="padding:4px 12px">x</td></tr></table></td></tr></table>`,
-    );
-    expect(tag(plain, 'id="t"')).not.toContain("left:");
+
+  test("sits where its cell puts it, a painted first cell or not (30 c01-c09)", () => {
+    const out = word(`<table><tr><td style="padding:0 14px">${PILL}</td></tr></table>`);
+    expect(tag(out, 'id="pill"')).not.toContain("left:");
   });
 
-  test("leaves a sized or centred table where its width puts it", () => {
-    for (const attrs of ['width="560"', 'style="width:100%"', 'align="center"']) {
-      const out = word(
-        `<table><tr><td align="center"><table id="c" ${attrs}><tr><td style="padding:28px;background:#27231d">hero</td></tr></table></td></tr></table>`,
-      );
-      expect(tag(out, 'id="c"')).not.toMatch(/left:\s*-/);
+  test("skips its cell's left padding inside a VML text box (30 c34, 31 c04-c06)", () => {
+    expect(tag(textBox(PILL), 'id="pill"')).toMatch(/left:\s*-40px/);
+    expect(tag(textBox(PILL), 'id="outer"')).not.toContain("left:");
+    for (const attrs of ['width="100%"', 'align="center"'])
+      expect(tag(textBox(PILL.replace("<table", `<table ${attrs}`)), 'id="pill"')).toMatch(/left:\s*-40px/);
+  });
+});
+
+describe("a table in a list item in Word", () => {
+  const list = (items: string, style = "") => word(`<ul id="u" style="${style}">${items}</ul>`);
+  const T = '<table id="t"><tr><td>x</td></tr></table>';
+
+  test("starts below the bullet's own line, and the list ends with it (30 c18, c22)", () => {
+    const out = list(`<li>${T}</li>`);
+    expect(out).toMatch(/<li><div style="margin-bottom:\s*18px">(?:&nbsp;|\u00a0)<\/div><table/);
+    expect(tag(out, 'id="u"')).toMatch(/margin-bottom:\s*0/);
+    expect(tag(list(`<li>${T}after</li>`), 'id="u"')).toMatch(/margin-bottom:\s*18px/);
+    expect(list(`<li><b>bold</b>${T}</li>`)).toMatch(/<b\b[^>]*>bold<\/b><\/div><table/);
+    expect(list(`<li>text${T}</li>`)).toMatch(/<li><div style="margin-bottom:\s*18px">text<\/div><table/);
+  });
+
+  test("the next item starts a line lower (30 c21)", () => {
+    const out = list(`<li>${T}</li><li id="b">text</li>`);
+    expect(tag(out, 'id="b"')).toMatch(/margin-top:\s*18px/);
+    expect(tag(out, 'id="u"')).toMatch(/margin-bottom:\s*18px/);
+  });
+
+  test("a list's background starts 24px in, behind its lines of text only (30 c18, c19)", () => {
+    const text = tag(list("<li>text</li>", "background-color:#ff8800"), 'id="u"');
+    expect(text).toMatch(/border-left:\s*24px solid transparent/);
+    expect(text).toMatch(/padding-left:\s*24px/);
+    const table = list(`<li>${T}</li>`, "background-color:#ff8800");
+    expect(tag(table, 'id="u"')).not.toContain("background-color");
+    expect(table).toMatch(/<li><div style="[^"]*background-color:\s*#ff8800[^"]*margin-left:\s*-24px/);
+  });
+});
+
+describe("a font the reader does not have, with no fallback", () => {
+  test("draws in Cambria; a stack, a generic family and an inherited one are left alone (30 c29, c42-c62)", () => {
+    expect(tag(word(`<span id="t" style="font-family:Graphik">x</span>`), 'id="t"')).toMatch(/font-family:\s*Graphik,\s*Cambria/);
+    // An empty name is no name: Microsoft Ads' button label came out sans (real capture).
+    expect(tag(word(`<span id="t" style="color:red;font-family:''">x</span>`), 'id="t"')).not.toContain("font-family");
+    for (const family of ["Graphik,Arial", "serif", "inherit"])
+      expect(tag(word(`<span id="t" style="font-family:${family}">x</span>`), 'id="t"')).not.toContain("Cambria");
+  });
+});
+
+describe("a div hidden by a class in Word", () => {
+  const hidden = (inner: string, css = ".h{display:none}", attrs = 'class="h"') =>
+    word(`<div id="d" ${attrs}>${inner}</div>`, `<style>${css}</style>`);
+  const T = '<table id="t"><tr><td>x</td></tr></table>';
+
+  test("still draws the table in it, not the text (30 c10, c11, c13, c15)", () => {
+    for (const css of [".h{display:none}", ".h{display:none !important}"]) {
+      const out = hidden(`<p id="p">text</p>${T}`, css);
+      expect(tag(out, 'id="d"')).toMatch(/display:\s*block\s*!important/);
+      expect(tag(out, 'id="p"')).toMatch(/display:\s*none/);
+      expect(tag(out, 'id="t"')).not.toMatch(/display:\s*none/);
     }
+    expect(tag(hidden("text"), 'id="d"')).not.toMatch(/display:\s*block/);
+  });
+
+  test("keeps its text when a stronger rule shows it", () => {
+    const shown = [
+      hidden(`<p id="p">text</p>${T}`, ".h{display:none} #d{display:block}"),
+      hidden(`<p id="p">text</p>${T}`, ".h{display:none} .h{display:block}"),
+      hidden(`<p id="p">text</p>${T}`, "#d{display:block} .h{display:none}"),
+      hidden(`<p id="p">text</p>${T}`, "@media (max-width:600px){.h{display:none}}"),
+    ];
+    for (const out of shown) expect(tag(out, 'id="p"')).not.toMatch(/display:\s*none/);
   });
 });
 
