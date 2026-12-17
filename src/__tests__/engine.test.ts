@@ -506,7 +506,7 @@ describe("simulateDarkMode", () => {
     const html = `<html><body><p>Test</p></body></html>`;
     const result = simulateDarkMode(html, "gmail-android");
     expect(result.html).toContain("background-color");
-    expect(result.html).toContain("#1a1a1a");
+    expect(result.html).toContain("#121318"); // measured (yahoo-android-dark.test.ts)
   });
 
   test("applies full inversion for Outlook Classic (legacy)", () => {

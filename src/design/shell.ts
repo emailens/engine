@@ -234,7 +234,7 @@ export const CLIENT_SHELLS: Record<string, ClientShell> = {
   "gmail-android": {
     fontFamily: "Roboto, sans-serif",
     paneBg: "#ffffff",
-    paneBgDark: "#131313",
+    paneBgDark: "#121318",
     paddingX: 16,
     paddingY: 0,
     // Unstyled text, fitted on real run C93iCoVV5yas (2026-11-03): only 12px
@@ -343,7 +343,7 @@ export const CLIENT_SHELLS: Record<string, ClientShell> = {
   "yahoo-mail-android": {
     fontFamily: "Roboto, sans-serif",
     paneBg: "#ffffff",
-    paneBgDark: "#323232",
+    paneBgDark: "#121212",
     paddingX: 16,
     paddingY: 0,
     // Same wrapper margin collapse as Yahoo on the web: it is the same renderer.

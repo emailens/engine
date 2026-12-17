@@ -75,8 +75,9 @@ export function simulateDarkMode(
       break;
 
     case "gmail-android":
-      // The WebView's own algorithm, not the generic invert: see gmailAndroidColor.
-      applyColorInversion($, "gmail-android", clientId);
+    case "yahoo-mail-android":
+      // The WebView's own algorithm, not the generic invert: see androidWebViewColor.
+      applyColorInversion($, "android-webview", clientId);
       break;
 
     case "outlook-macos":
@@ -263,6 +264,9 @@ const MEASURED_CANVAS: Record<string, { bg: string; fg: string }> = {
   // Probe sheet 27-dark-grid, 2026-11-12. Unset text is black, which flips to white.
   "apple-mail-macos": { bg: "#242a2b", fg: "#ffffff" },
   "apple-mail-ios": { bg: "#000000", fg: "#ffffff" },
+  // Same sheet, 2026-11-13, each app's own window colour. Black flips to white too.
+  "gmail-android": { bg: "#121318", fg: "#ffffff" },
+  "yahoo-mail-android": { bg: "#121212", fg: "#ffffff" },
 };
 
 const SAMPLED_DARK: Record<string, Record<string, string>> = {
@@ -278,7 +282,9 @@ const SAMPLED_DARK: Record<string, Record<string, string>> = {
  * not depend on its background. The two thresholds are the only fitted numbers:
  * 518 colour pairs measured on the Gmail app, all within 4/255 per channel
  * (emailens.dev apps/app/fidelity/probes/gmail-app-batch.ts, 2026-10-31).
- * Borders follow the background rule.
+ * Borders follow the background rule. Yahoo's Android app runs the same
+ * WebView: all 2,554 cells the same colour, within 7/255 of this rule
+ * (probe sheet 27-dark-grid, 2026-11-13).
  */
 const hex = (c: { r: number; g: number; b: number }) =>
   "#" + [c.r, c.g, c.b].map((v) => v.toString(16).padStart(2, "0")).join("");
@@ -429,7 +435,7 @@ function appleMailColor(value: string, role: "fg" | "bg", clientId?: string): st
   return hex({ r, g, b });
 }
 
-function gmailAndroidColor(value: string, role: "fg" | "bg"): string | null {
+function androidWebViewColor(value: string, role: "fg" | "bg"): string | null {
   const parsed = parseColor(value);
   if (!parsed || parsed.a === 0) return null;
   const brightness = (parsed.r * 299 + parsed.g * 587 + parsed.b * 114) / 1000;
@@ -438,10 +444,10 @@ function gmailAndroidColor(value: string, role: "fg" | "bg"): string | null {
   return APP_BACKGROUND.has(hex(parsed)) ? "#121212" : flipLabLightness(parsed);
 }
 
-type InversionMode = "full" | "partial" | "gmail-android" | "outlook-macos" | "outlook-classic" | "apple-invert-lightness";
+type InversionMode = "full" | "partial" | "android-webview" | "outlook-macos" | "outlook-classic" | "apple-invert-lightness";
 
 function invertColor(value: string, mode: InversionMode, clientId?: string, role: "fg" | "bg" = "bg"): string | null {
-  if (mode === "gmail-android") return gmailAndroidColor(value, role);
+  if (mode === "android-webview") return androidWebViewColor(value, role);
   if (mode === "outlook-macos") return outlookMacColor(value, role);
   if (mode === "outlook-classic") return outlookClassicColor(value);
   if (mode === "apple-invert-lightness") return appleMailColor(value, role, clientId);
