@@ -172,7 +172,8 @@ export function simulateDarkMode(
       break;
 
     case "yahoo-mail":
-      // Yahoo Mail only darkens the UI chrome, not email content
+      // Measured on the real client: see yahooWebColor.
+      applyColorInversion($, "yahoo-web", clientId);
       break;
 
     case "samsung-mail":
@@ -267,6 +268,8 @@ const MEASURED_CANVAS: Record<string, { bg: string; fg: string }> = {
   // Same sheet, 2026-11-13, each app's own window colour. Black flips to white too.
   "gmail-android": { bg: "#121318", fg: "#ffffff" },
   "yahoo-mail-android": { bg: "#121212", fg: "#ffffff" },
+  // ponytail: fg unmeasured; unset text is black, which maps here.
+  "yahoo-mail": { bg: "#323232", fg: "#fdfdfd" },
 };
 
 const SAMPLED_DARK: Record<string, Record<string, string>> = {
@@ -444,10 +447,44 @@ function androidWebViewColor(value: string, role: "fg" | "bg"): string | null {
   return APP_BACKGROUND.has(hex(parsed)) ? "#121212" : flipLabLightness(parsed);
 }
 
-type InversionMode = "full" | "partial" | "android-webview" | "outlook-macos" | "outlook-classic" | "apple-invert-lightness";
+/**
+ * Yahoo Mail on the web, measured on all 2,554 cells of probe sheet
+ * 27-dark-grid (2026-11-13): every one exact, the 810 held out of the fit
+ * included. It works in HSL on a whole-number hue and saturation and sets only
+ * the lightness. Text under luminance 0.5 goes to 80% when it was darker than
+ * 30%, else to 70%. A background over luminance 0.7 loses 1 - 0.3 x luminance,
+ * so a bright colour lands on black. Black text and white backgrounds get fixed
+ * colours; text does not depend on its background.
+ * ponytail: borders follow the background rule, unmeasured.
+ */
+function yahooWebColor(value: string, role: "fg" | "bg"): string | null {
+  const c = parseColor(value);
+  if (!c || c.a === 0) return null;
+  const luminance = relativeLuminance(c.r, c.g, c.b);
+  if (role === "fg" ? luminance >= 0.5 : luminance <= 0.7) return null;
+  const fixed = role === "fg" ? { from: "#000000", to: "#fdfdfd" } : { from: "#ffffff", to: "#131313" };
+  if (hex(c) === fixed.from) return fixed.to;
+  const { h, s, l } = toHsl(c);
+  const lightness = role === "fg" ? (l < 0.3 ? 80 : 70) : Math.round(100 * Math.max(0, l - (1 - 0.3 * luminance)));
+  return hex(parseColor(`hsl(${Math.round(h)}, ${Math.round(100 * s)}%, ${lightness}%)`)!);
+}
+
+/** Hue in degrees, saturation and lightness from 0 to 1. */
+function toHsl(c: { r: number; g: number; b: number }) {
+  const [r, g, b] = [c.r / 255, c.g / 255, c.b / 255];
+  const max = Math.max(r, g, b);
+  const range = max - Math.min(r, g, b);
+  const l = max - range / 2;
+  if (range === 0) return { h: 0, s: 0, l };
+  const sector = max === r ? ((g - b) / range + 6) % 6 : max === g ? (b - r) / range + 2 : (r - g) / range + 4;
+  return { h: sector * 60, s: range / (1 - Math.abs(2 * l - 1)), l };
+}
+
+type InversionMode = "full" | "partial" | "android-webview" | "yahoo-web" | "outlook-macos" | "outlook-classic" | "apple-invert-lightness";
 
 function invertColor(value: string, mode: InversionMode, clientId?: string, role: "fg" | "bg" = "bg"): string | null {
   if (mode === "android-webview") return androidWebViewColor(value, role);
+  if (mode === "yahoo-web") return yahooWebColor(value, role);
   if (mode === "outlook-macos") return outlookMacColor(value, role);
   if (mode === "outlook-classic") return outlookClassicColor(value);
   if (mode === "apple-invert-lightness") return appleMailColor(value, role, clientId);
