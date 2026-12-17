@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.19.4 - 2026-12-17
+
+### Fixed
+
+- Text clipped to a gradient (`background-clip: text` with a transparent
+  colour) now previews the way each client draws it, measured on real inboxes:
+  blank in Outlook Android and Yahoo Mail, readable in Outlook Classic, which
+  ignores `color: transparent`, and drawn as designed in the new Outlook.
+- Linear and radial gradients are marked supported in the new Outlook, which
+  draws them.
+- Yahoo Mail on the web is laid out in its 742px message column. Against 101
+  real captures, close matches went from 34 to 38 and none got worse.
+
 ## 0.19.3 - 2026-11-18
 
 ### Added
