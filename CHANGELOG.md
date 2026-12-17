@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.19.3 - 2026-11-18
+
+### Added
+
+- The deliverability report identifies DKIM2 as not evaluated and links to the
+  current IETF signature and DNS drafts without including DKIM2 in the score.
+
+### Fixed
+
+- MX checks account for SMTP's implicit-MX fallback and explicit Null MX.
+- SPF, DKIM, and DMARC checks distinguish DNS lookup failures from missing or
+  invalid records and avoid reporting unverified policy as a pass.
+- DKIM checks identify revoked public keys; BIMI copy no longer implies that a
+  DNS record guarantees logo display.
+
 ## 0.19.2 - 2026-11-18
 
 ### Added

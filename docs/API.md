@@ -299,10 +299,10 @@ const report = analyzeSpam(html, {
 
 ### `checkDeliverability(domain, options?): Promise<DeliverabilityReport>`
 
-Validates email deliverability for a domain by checking MX, SPF, DKIM, DMARC, and BIMI DNS records. All DNS queries have a 5-second timeout. No external dependencies, uses `node:dns/promises`.
+Checks MX, SPF, DKIM, DMARC, and BIMI DNS records using `node:dns/promises`. DNS queries time out after five seconds. This is a DNS-record review; it does not send a message, test SMTP connectivity, evaluate SPF for a sending IP, verify message signatures, or predict a receiver's final delivery decision. Transient DNS failures are reported as `skip`, not as missing records.
 
 ```typescript
-import { checkDeliverability } from "@emailens/engine";
+import { checkDeliverability } from "@emailens/engine/server";
 
 const report = await checkDeliverability("example.com");
 console.log(report.score);   // 0-100
@@ -311,11 +311,13 @@ console.log(report.issues);  // actionable issues
 ```
 
 **Checks:**
-- **MX**: domain can receive email
-- **SPF**: authorized senders (`v=spf1`), flags dangerous `+all`
-- **DKIM**: probes 15 common selectors (`google`, `selector1`, `default`, `dkim`, etc.)
-- **DMARC**: policy enforcement (`v=DMARC1`), warns on `p=none`
-- **BIMI**: brand indicator (optional, nice-to-have)
+- **MX**: checks explicit MX records, Null MX, and the SMTP implicit-MX address fallback. It does not test SMTP connectivity.
+- **SPF**: checks for one `v=spf1` record and reports the first complete `all` mechanism. Multiple SPF records produce PermError. This is not full SPF evaluation.
+- **DKIM**: probes 15 common selectors. A missing match does not prove that DKIM is absent because custom selectors may be used; an empty `p=` value is reported as a revoked key.
+- **DMARC**: checks the `p=` policy value, identifies `p=none`, and does not describe a published policy as enforced when `t=y` test mode is present.
+- **BIMI**: looks up `default._bimi`; finding a record does not guarantee that a provider displays a logo.
+
+The report also includes `dkim2.status: "not-evaluated"` and links to the current [DKIM2 signature draft](https://datatracker.ietf.org/doc/draft-ietf-dkim-dkim2-spec/) and [DKIM2 DNS draft](https://datatracker.ietf.org/doc/draft-ietf-dkim-dkim2-dns/). DKIM2 is still an Internet-Draft; it is not included in the deliverability score.
 
 Also available as a session method: `session.checkDeliverability("example.com")`.
 
@@ -879,6 +881,14 @@ interface DeliverabilityReport {
   checks: DeliverabilityCheck[];
   score: number;       // 0-100
   issues: DeliverabilityIssue[];
+  dkim2?: {
+    status: "not-evaluated";
+    message: string;
+    signatureDraft: string;
+    signatureDraftUrl: string;
+    dnsDraft: string;
+    dnsDraftUrl: string;
+  };
 }
 
 interface DeliverabilityCheck {

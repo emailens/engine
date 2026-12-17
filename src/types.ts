@@ -384,6 +384,15 @@ export interface DeliverabilityReport {
   checks: DeliverabilityCheck[];
   score: number;
   issues: DeliverabilityIssue[];
+  /** DKIM2 draft tracking is informational and does not affect the score. */
+  dkim2?: {
+    status: "not-evaluated";
+    message: string;
+    signatureDraft: string;
+    signatureDraftUrl: string;
+    dnsDraft: string;
+    dnsDraftUrl: string;
+  };
 }
 
 export interface DeliverabilityIssue extends BaseIssue {
