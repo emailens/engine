@@ -705,6 +705,22 @@ describe("resolveMsoBranch: a parenthesised negation", () => {
   });
 });
 
+describe("resolveMsoBranch: a negated version", () => {
+  // MySigMail pads its cell in [if !gte mso 9] and writes Outlook's own cell
+  // beside it. Read by Word as "not Outlook": real Outlook Classic centred the
+  // text in the unpadded cell (mysigmail-password-reset-2, 2026-12-17).
+  test("drops a revealed [if !gte mso 9] block and keeps one Word's version passes", () => {
+    const html =
+      '<!--[if gte mso 9]><td style="padding:35px 0"><![endif]-->' +
+      '<!--[if !gte mso 9]><!--><td style="padding:35px"><!--<![endif]-->' +
+      "<!--[if !lt mso 12]><!--><p>newer</p><!--<![endif]-->";
+    const out = resolveMsoBranch(html);
+    expect(out).toContain("padding:35px 0");
+    expect(out).not.toContain('padding:35px"');
+    expect(out).toContain("newer");
+  });
+});
+
 describe("resolveMsoBranch: Marketo's [if true]", () => {
   test("[if true] opens for Word and a revealed [if !true] block is dropped", () => {
     const html =

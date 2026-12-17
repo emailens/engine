@@ -132,7 +132,7 @@ export function arcsizeToRadius(arcsize: string, width: number, height: number):
 // ghost tables as [if true] and the div fallback as [if !true] (OneSignal,
 // held-out run 2026-10-31: real Outlook drew the speakers side by side).
 const DOWNLEVEL_REVEALED =
-  /<!--\[if[^\]]*!\s*\(*\s*(?:mso|vml|true)[^\]]*\]>\s*<(?:!-->|!--\s*-->|!\s*-->)([\s\S]*?)(?:<!--\s*<!\[endif\]-->|<!--\[endif\]-*-->)/gi;
+  /<!--\[if[^\]]*!\s*\(*\s*(?:(?:gte?\s+)?mso|vml|true)[^\]]*\]>\s*<(?:!-->|!--\s*-->|!\s*-->)([\s\S]*?)(?:<!--\s*<!\[endif\]-->|<!--\[endif\]-*-->)/gi;
 
 /**
  * A downlevel-hidden block: the markup only Outlook reads.
