@@ -378,6 +378,9 @@ interface ClientTransformConfig {
    *  Earlier declarations of the same property stay, because the real client
    *  keeps them: `width:0;width:calc(...)` renders 0 wide, not full width. */
   dropValues?: RegExp;
+  /** Values the client drops from a `background-image` written inline, but not
+   *  from one in a <style> rule. Applied before the rules are inlined. */
+  dropInlineBackgroundImage?: RegExp;
   /** The client ignores background-size, as a property and as the `/ size`
    *  part of a background shorthand, and paints the image at its own size. */
   dropBackgroundSize?: boolean;
@@ -659,6 +662,11 @@ const OUTLOOK_WEB_STRIPPED = new Set(["position", "transform", "animation", "tra
 // caniemail says. Yahoo iOS is unmeasured and keeps the old strip
 // (YAHOO_IOS_STRIPPED, grandfathered in engine.test.ts).
 const YAHOO_STRIPPED = new Set(["position", "box-shadow", "transform", "animation", "transition"]);
+// Removed by Yahoo and Gmail web (stored DOM of calendly-help, fidelity bench
+// 2026-11-09) and by Outlook and Gmail for Android (probe sheet 29, 2026-12-17):
+// "gradient text" that keeps a real `color` falls back to it.
+const TEXT_FILL = /^-webkit-text-fill-color$/i;
+const GRADIENT = /(?:linear|radial)-gradient\(/i;
 const YAHOO_IOS_STRIPPED = new Set([...YAHOO_STRIPPED, "opacity"]);
 // Real Yahoo Mail webmail drew a box-shadow (2026-10-14). The apps are unobserved.
 // It drops the flex item sizing (`flex`, `flex-basis`) and keeps display:flex
@@ -680,6 +688,7 @@ const GMAIL_WEB_STRIPPED = new Set([...GMAIL_STRIPPED_PROPERTIES, "flex", "flex-
 const CLIENT_CONFIGS: Record<string, ClientTransformConfig> = {
   "gmail-web": {
     id: "gmail-web",
+    dropProperties: TEXT_FILL,
     // 324 of 458 links with no inline colour came out #15c in real Gmail web
     // (emailens fidelity bench, 2026-11-09); its weight: see linkRule().
     linkColor: "#15c",
@@ -707,12 +716,17 @@ const CLIENT_CONFIGS: Record<string, ClientTransformConfig> = {
   },
   "gmail-android": {
     id: "gmail-android",
+    dropProperties: TEXT_FILL,
     strippedProperties: GMAIL_STRIPPED_PROPERTIES,
     stripMode: "strip",
     valueStrips: [
       { prop: "display", pattern: /grid/ },
-      { prop: "background", pattern: /linear-gradient|radial-gradient/ },
+      { prop: "background", pattern: /radial-gradient/ },
     ],
+    // The app draws a linear-gradient in the `background` shorthand and drops
+    // one in an inline `background-image` (probe sheet 29, 2026-12-17; caniemail
+    // note 3 says the same). Radial is unmeasured and keeps the old strip.
+    dropInlineBackgroundImage: /linear-gradient\(/i,
     inlineAndStripStyles: true,
     stripExternalStylesheets: true,
     stripForms: true,
@@ -802,6 +816,11 @@ const CLIENT_CONFIGS: Record<string, ClientTransformConfig> = {
   },
   "outlook-android": {
     id: "outlook-android",
+    dropProperties: TEXT_FILL,
+    // A declaration holding a gradient goes whole, inline and in <style>, with
+    // any colour in the same shorthand; an earlier background stays (probe
+    // sheets 20, 21 and 29, 2026-12-17; caniemail agrees).
+    dropValues: GRADIENT,
     strippedProperties: OUTLOOK_WEB_STRIPPED,
     stripMode: "strip",
     inlineAndStripStyles: false,
@@ -881,6 +900,7 @@ const CLIENT_CONFIGS: Record<string, ClientTransformConfig> = {
   },
   "yahoo-mail": {
     id: "yahoo-mail",
+    dropProperties: TEXT_FILL,
     strippedProperties: YAHOO_WEB_STRIPPED,
     stripMode: "strip",
     // An inline font-family naming a quoted font is dropped whole; <style>
@@ -888,10 +908,9 @@ const CLIENT_CONFIGS: Record<string, ClientTransformConfig> = {
     valueStrips: [{ prop: "font-family", pattern: /['"]/ }],
     // A radial-gradient button drew as its flat background-color, inline and
     // from <style> alike (real-device capture of preview J9vFS4nm_LGl,
-    // 2026-10-30; caniemail agrees). ponytail: radial only; linear is also "n"
-    // in caniemail but every Yahoo capture we hold has a bgcolor fallback
-    // under it, so it is unmeasured. Probe a fallback-less one before adding.
-    dropValues: /radial-gradient\(/i,
+    // 2026-10-30). Linear goes the same way, inline and from <style> (probe
+    // sheets 20 and 21, 2026-11-08); caniemail agrees on both.
+    dropValues: GRADIENT,
     // Real Yahoo web drew foodpanda's `url(...) center / cover` logos at their
     // 236px and its `0% 0% / 100% 100%` coupon at the picture's own size,
     // cropped to the cell (emailens agreement run, 2026-10-28): the size inside
@@ -918,6 +937,10 @@ const CLIENT_CONFIGS: Record<string, ClientTransformConfig> = {
   },
   "yahoo-mail-android": {
     id: "yahoo-mail-android",
+    dropProperties: TEXT_FILL,
+    // Both gradients dropped inline (probe sheet 20, 2026-11-08). <style> is
+    // taken from Yahoo web.
+    dropValues: GRADIENT,
     strippedProperties: YAHOO_STRIPPED,
     stripMode: "strip",
     inlineAndStripStyles: false,
@@ -1235,6 +1258,19 @@ function applyStyleDrops($: cheerio.CheerioAPI, config: ClientTransformConfig): 
   return [...dropped];
 }
 
+/** Returns whether an inline background-image was dropped. */
+function dropInlineBackgroundImages($: cheerio.CheerioAPI, pattern: RegExp): boolean {
+  let dropped = false;
+  $("[style*='background-image' i]").each((_, el) => {
+    const props = parseInlineStyle($(el).attr("style") || "");
+    if (!pattern.test(props.get("background-image") ?? "")) return;
+    props.delete("background-image");
+    $(el).attr("style", serializeStyle(props));
+    dropped = true;
+  });
+  return dropped;
+}
+
 function stripStyleBlockAnimations($: cheerio.CheerioAPI): boolean {
   let removed = false;
   $("style").each((_, el) => {
@@ -1364,6 +1400,17 @@ function applyTransformDom(
   // class=body>`), before inlining: the cascade below must see what the
   // email's targeting rules will match in the client.
   applyTargetingSimulation($, clientId);
+
+  // 1a'. Inline background images the client drops, before a <style> rule's
+  // own is inlined among them.
+  if (config.dropInlineBackgroundImage && dropInlineBackgroundImages($, config.dropInlineBackgroundImage)) {
+    warnings.push(makeWarning({
+      severity: "warning",
+      client: clientId,
+      property: "background-image",
+      message: `${clientId} drops a gradient in an inline background-image. Write it in the background shorthand.`,
+    }, "background-image", clientId, framework));
+  }
 
   // 1b. Inline + strip <style> if needed
   if (config.inlineAndStripStyles) {

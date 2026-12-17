@@ -73,18 +73,22 @@ suite("real-render validation (Playwright / Chromium)", () => {
     expect(scrollW).toBeGreaterThan(clientW); // real horizontal overflow confirmed
   }, 30000);
 
-  test("Gmail transform drops the gradient, so the warned button really has no background", async () => {
+  test("Yahoo transform drops the gradient, so the warned button really has no background", async () => {
     const html = `<a href="#" style="background: linear-gradient(135deg,#2d1b4e,#4c1d95); color:#f0ece4; padding:14px 36px">Open Dashboard</a>`;
     // Engine warns it lacks a fallback:
     expect(checkVisual(html).issues.some((i) => i.rule === "missing-background-fallback")).toBe(true);
-    // The Gmail app transform strips gradient backgrounds (Gmail webmail keeps them); render the result in Blink:
-    const stripped = transformForClient(html, "gmail-android").html;
+    // Yahoo drops a gradient declaration whole (Gmail draws this shorthand); render the result in Blink:
+    const stripped = transformForClient(html, "yahoo-mail").html;
     const page = await browser!.newPage();
     await page.setContent(`<!doctype html><html><body>${stripped}</body></html>`);
-    const bg = await page.$eval("a", (el) => getComputedStyle(el).backgroundColor);
+    const { bg, image } = await page.$eval("a", (el) => {
+      const style = getComputedStyle(el);
+      return { bg: style.backgroundColor, image: style.backgroundImage };
+    });
     await page.close();
     // No real background remains → the missing-background-fallback warning is a true positive.
     expect(["rgba(0, 0, 0, 0)", "transparent"]).toContain(bg);
+    expect(image).toBe("none");
   }, 30000);
   // Gmail Android's reflow, measured on the worker's Gmail app (2026-11-13,
   // 396 CSS px view): a table that fits keeps its fixed image cells, and an
