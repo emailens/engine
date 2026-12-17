@@ -130,3 +130,9 @@ describe("images in the reading pane", () => {
     expect(fits("apple-mail-ios")).toBe(true);
   });
 });
+
+test("Yahoo web lays the email out in its 742px message column", () => {
+  // div.msg-body in a 1280px window, in all 104 worker captures (app fidelity
+  // bench, 2026-11-09). Same rule as the app's client-viewports.
+  expect(buildShellStyle("yahoo-mail", "light")).toContain("max-width:742px");
+});

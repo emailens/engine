@@ -333,6 +333,9 @@ export const CLIENT_SHELLS: Record<string, ClientShell> = {
     // background running to the edges of the message view.
     paddingX: 0,
     paddingY: 0,
+    // The message body (div.msg-body) in a 1280px window: a 742.4px column in
+    // every one of 104 worker captures (fidelity bench, 2026-11-09).
+    maxWidth: 742,
     // Yahoo collapses margins on the wrapper
     // Unstyled text, measured on the real client (fidelity sheet 04-typography c01, c20): 13px.
     extraCss: "margin:0;font-size:13px;",
