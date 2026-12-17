@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { transformForClient } from "../transform";
+import { CSS_SUPPORT } from "../rules/css-support";
+import { transformForAllClients, transformForClient } from "../transform";
 
 // Measured on real clients with emailens.dev's worker:
 // - sheet 29-clip-text (2026-12-17), Outlook for Android and Gmail for Android;
@@ -92,5 +93,53 @@ describe("-webkit-text-fill-color", () => {
 
   test("apple-mail-ios keeps it", () => {
     expect(styleOf("color:#c00;-webkit-text-fill-color:transparent", "apple-mail-ios")).toContain("text-fill-color");
+  });
+});
+
+// Outlook Classic on sheet 29 (the worker's Word build, 2026-12-17): no row was
+// blank. Word reads `color:transparent` as no colour and picks black, or white
+// over a dark band.
+describe("outlook-windows-legacy", () => {
+  const word = (css: string) => styleOf(css, "outlook-windows-legacy");
+
+  test("ignores color:transparent, so gradient-clipped text shows", () => {
+    expect(word(`background:${BLUE};background-clip:text;color:transparent`)).not.toMatch(/transparent|gradient/);
+    expect(word("color:transparent")).not.toContain("transparent");
+  });
+
+  test("an earlier real colour stays under a transparent one", () => {
+    expect(word("color:#c00;color:transparent")).toMatch(/color:\s*#c00/);
+  });
+
+  test("text left without a colour turns white on a dark band, not on a red one", () => {
+    expect(word("background-color:#1a1a1a;color:transparent")).toMatch(/(^|;)\s*color:\s*#fff/);
+    expect(word("background-color:#cc0000;color:transparent")).not.toMatch(/(^|;)\s*color:/);
+  });
+
+  test("the all-clients path agrees", () => {
+    const html = '<html><body><p style="background-color:#1a1a1a;color:transparent">x</p></body></html>';
+    const all = transformForAllClients(html).find((r) => r.clientId === "outlook-windows-legacy");
+    expect(all?.html).toBe(transformForClient(html, "outlook-windows-legacy").html);
+    expect(all?.html).toMatch(/color:\s*#fff/);
+  });
+
+  test("ignores -webkit-text-fill-color", () => {
+    const out = word("color:#c00;-webkit-text-fill-color:transparent");
+    expect(out).not.toContain("fill-color");
+    expect(out).toMatch(/color:\s*#c00/);
+  });
+
+  test("a shorthand that opens with a gradient goes whole, and an earlier background stays", () => {
+    expect(word(`background:${BLUE} #fd0;color:#c00`)).not.toMatch(/#fd0|gradient/);
+    expect(word(`background:#fd0;background:${BLUE};color:#c00`)).toContain("#fd0");
+  });
+});
+
+describe("outlook-windows (new Outlook)", () => {
+  test("draws gradients, so nothing is reported for them", () => {
+    const css = `background:${BLUE};background-clip:text;color:transparent`;
+    expect(styleOf(css, "outlook-windows")).toContain("linear-gradient");
+    expect(CSS_SUPPORT["linear-gradient"]["outlook-windows"]).toBe("supported");
+    expect(CSS_SUPPORT["radial-gradient"]["outlook-windows"]).toBe("supported");
   });
 });

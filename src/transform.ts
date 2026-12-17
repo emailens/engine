@@ -663,7 +663,8 @@ const OUTLOOK_WEB_STRIPPED = new Set(["position", "transform", "animation", "tra
 // (YAHOO_IOS_STRIPPED, grandfathered in engine.test.ts).
 const YAHOO_STRIPPED = new Set(["position", "box-shadow", "transform", "animation", "transition"]);
 // Removed by Yahoo and Gmail web (stored DOM of calendly-help, fidelity bench
-// 2026-11-09) and by Outlook and Gmail for Android (probe sheet 29, 2026-12-17):
+// 2026-11-09), and by Outlook Classic and the Outlook and Gmail Android apps
+// (probe sheet 29, 2026-12-17):
 // "gradient text" that keeps a real `color` falls back to it.
 const TEXT_FILL = /^-webkit-text-fill-color$/i;
 const GRADIENT = /(?:linear|radial)-gradient\(/i;
@@ -768,6 +769,7 @@ const CLIENT_CONFIGS: Record<string, ClientTransformConfig> = {
   },
   "outlook-windows-legacy": {
     id: "outlook-windows-legacy",
+    dropProperties: TEXT_FILL,
     // Bare addresses become links: real-device run C93iCoVV5yas, 2026-11-03.
     autolinkEmails: { color: "blue", underline: true },
     strippedProperties: OUTLOOK_WORD_UNSUPPORTED,
@@ -785,7 +787,11 @@ const CLIENT_CONFIGS: Record<string, ClientTransformConfig> = {
     // ponytail: background-image only; a `background:` shorthand in <style>
     // still draws (it may carry the fallback colour Word keeps). Split it like
     // backgroundShorthandColor when a capture shows one.
-    dropValues: /^background-image:.*(?:linear-gradient|radial-gradient|url)\(/,
+    // A shorthand that opens with a gradient goes whole, with a colour after it,
+    // and an earlier background stays. `color:transparent` is no colour to Word:
+    // see wordAutoColor in word-layout.ts (both: probe sheet 29, 2026-12-17).
+    dropValues:
+      /^background-image:.*(?:linear-gradient|radial-gradient|url)\(|^background:(?:linear|radial)-gradient\(|^color:transparent$/i,
     inlineAndStripStyles: false,
     stripExternalStylesheets: false,
     stripForms: false,

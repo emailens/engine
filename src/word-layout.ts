@@ -20,6 +20,7 @@
  * also match elements where the property is honoured; each element where it is
  * not gets an inline override instead.
  */
+import { backgroundShorthandColor, parseColor } from "./color-utils";
 import type { CheerioAPI } from "cheerio";
 import type { AnyNode, Element, Text } from "domhandler";
 import { parseInlineStyle, serializeStyle } from "./style-utils";
@@ -333,9 +334,30 @@ function markHiddenCells(html: string): string {
   );
 }
 
+/**
+ * Word draws text with no colour of its own in black, or white over a dark
+ * band: on probe sheet 29 (2026-12-17) `color:transparent` came out white on
+ * #1a1a1a and black on #cc0000. Black is what dropping the declaration leaves
+ * (dropValues in transform.ts); this writes the white.
+ * ponytail: the element's own band only, and the cut sits just under #cc0000's
+ * brightness (61). Read the ancestors' bands when an email needs it.
+ */
+const WORD_DARK = 60;
+function wordAutoColor(html: string): string {
+  return html.replace(/(\sstyle\s*=\s*)(?:"([^"]*)"|'([^']*)')/gi, (attr, lead: string, dq?: string, sq?: string) => {
+    const style = dq ?? sq ?? "";
+    const props = parseInlineStyle(style);
+    if (props.get("color")?.toLowerCase() !== "transparent") return attr;
+    const bg = parseColor(props.get("background-color") ?? backgroundShorthandColor(props.get("background")) ?? "");
+    if (!bg || bg.a < 1 || 0.3 * bg.r + 0.59 * bg.g + 0.11 * bg.b >= WORD_DARK) return attr;
+    const quote = dq === undefined ? "'" : '"';
+    return `${lead}${quote}${style.replace(/;?\s*$/, "")};color:#ffffff${quote}`;
+  });
+}
+
 /** Everything done to the source string for Word, before the downlevel and strip passes. */
 export function prepareWordSource(html: string): string {
-  return markUnparsedInlines(wordSubstitutes(markHiddenCells(dropWordUnknownColors(html))));
+  return markUnparsedInlines(wordSubstitutes(markHiddenCells(dropWordUnknownColors(wordAutoColor(html)))));
 }
 
 const UNPARSED_MARK = "data-word-unparsed";

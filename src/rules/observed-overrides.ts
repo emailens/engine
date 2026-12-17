@@ -72,6 +72,14 @@ const worker = (level: SupportLevel, source: string, note: string): Observation 
   note,
 });
 
+/** Gradients in the worker's new Outlook for Windows. */
+const newOutlookWindows = (note: string): Observation => ({
+  level: "supported",
+  observed: "2026-12-17",
+  source: "Emailens probe sheets 20 and 29, the new Outlook for Windows, opened from a local .eml",
+  note,
+});
+
 export const OBSERVED_OVERRIDES: Record<string, Record<string, Observation>> = {
   // Email Geeks #email-code, 2026-10-29: "Yahoo strips action and formaction".
   // Six forms sent to our Yahoo seed; the delivered HTML had neither.
@@ -161,6 +169,17 @@ export const OBSERVED_OVERRIDES: Record<string, Record<string, Observation>> = {
       "supported",
       "the Outlook Android app",
       "A green text-shadow drew behind the text.",
+    ),
+  },
+  // Sheet 29 (2026-12-17) and sheet 20: caniemail marks both unsupported.
+  "linear-gradient": {
+    "outlook-windows": newOutlookWindows(
+      "A linear-gradient drew in the `background` shorthand and in `background-image`, and clipped to text.",
+    ),
+  },
+  "radial-gradient": {
+    "outlook-windows": newOutlookWindows(
+      "A radial-gradient drew in `background-image`.",
     ),
   },
   // foodpanda's logos and coupon on real Yahoo Mail web (2026-10-28): drawn

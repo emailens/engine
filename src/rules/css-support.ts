@@ -3715,7 +3715,7 @@ const CSS_SUPPORT_TABLE = {
     "gmail-android": "partial",
     "gmail-ios": "supported",
     "outlook-web": "unsupported",
-    "outlook-windows": "unsupported",
+    "outlook-windows": "supported",
     "outlook-windows-legacy": "unsupported",
     "outlook-ios": "unsupported",
     "outlook-android": "unsupported",
@@ -4658,7 +4658,7 @@ const CSS_SUPPORT_TABLE = {
     "gmail-android": "partial",
     "gmail-ios": "supported",
     "outlook-web": "unsupported",
-    "outlook-windows": "unsupported",
+    "outlook-windows": "supported",
     "outlook-windows-legacy": "unsupported",
     "outlook-ios": "unsupported",
     "outlook-android": "unsupported",
@@ -7570,6 +7570,7 @@ export const CSS_SUPPORT_NOTES: Record<
   },
   "linear-gradient": {
     "gmail-android": ["Buggy. Does not work inline in the `background-image` property. (See [email-bugs#135](https://github.com/hteumeuleu/email-bugs/issues/135))"],
+    "outlook-windows": ["Observed 2026-12-17 (Emailens probe sheets 20 and 29, the new Outlook for Windows, opened from a local .eml): A linear-gradient drew in the `background` shorthand and in `background-image`, and clipped to text."],
     "outlook-windows-legacy": ["Gradients can be created in VML using `type=\"gradient\"` on a `<v:fill>`. See [VML documentation](https://docs.microsoft.com/en-us/windows/win32/vml/web-workshop---how-to-use-vml-on-web-pages-----fill--element#gradient-fill)."],
     "samsung-mail": ["Partial. Not supported with Hotmail/Outlook accounts."],
   },
@@ -7729,6 +7730,7 @@ export const CSS_SUPPORT_NOTES: Record<
   },
   "radial-gradient": {
     "gmail-android": ["Buggy. Does not work inline in the `background-image` property. (See [email-bugs#135](https://github.com/hteumeuleu/email-bugs/issues/135))"],
+    "outlook-windows": ["Observed 2026-12-17 (Emailens probe sheets 20 and 29, the new Outlook for Windows, opened from a local .eml): A radial-gradient drew in `background-image`."],
     "outlook-windows-legacy": ["Gradients can be created in VML using `type=\"gradientRadial\"` on a `<v:fill>`. See [VML documentation](https://docs.microsoft.com/en-us/windows/win32/vml/web-workshop---how-to-use-vml-on-web-pages-----fill--element#gradient-fill)."],
   },
   "resize": {
