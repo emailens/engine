@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.19.5 - 2026-12-18
+
+### Fixed
+
+- Dark mode previews Outlook for Android, Yahoo Mail on Android and Yahoo Mail
+  on the web the way the real apps draw it, each fitted to a 2,554-colour
+  probe sheet captured on the real app. Outlook for Android matches all 2,270
+  colours we could read within 3/255 (it was 3 of 106 backgrounds before).
+  Yahoo on the web now recolours the email instead of only its own window;
+  Yahoo on Android takes Gmail Android's rule. Each app paints its own
+  measured background where an email sets none.
+- Outlook Classic layout re-measured on today's Outlook: 178 of 179 layout
+  cases match, up from 171. Buttons painted in a VML text box sit where
+  Outlook draws them, and lists, negative margins and missing fonts follow
+  the real app.
+- `<!--[if !gte mso 9]>` blocks are read as "not Outlook", so templates that
+  put their web version there no longer show it twice in Outlook previews.
+
 ## 0.19.4 - 2026-12-17
 
 ### Fixed
