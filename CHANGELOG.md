@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.19.6 - 2026-12-20
+
+### Fixed
+
+- The border-radius fix for Outlook Classic gives every client the same
+  button. Its VML button was 200x44 while the HTML link everyone else sees
+  was about 134px wide in the inherited font; the link now declares the
+  VML's box (200px wide, 14px bold Arial, 20px line height, 12px vertical
+  padding). HTML and JSX snippets.
+
 ## 0.19.5 - 2026-12-18
 
 ### Fixed
