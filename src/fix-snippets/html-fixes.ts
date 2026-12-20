@@ -37,7 +37,9 @@ export const HTML_FIX_DATABASE: Record<string, CodeFix> = {
 <!--[if !mso]><! -->
 <a href="https://example.com"
   style="background-color: #6d28d9; color: #fff;
-         padding: 12px 32px; border-radius: 6px;
+         font-family: Arial, sans-serif; font-size: 14px;
+         font-weight: bold; line-height: 20px; width: 200px;
+         padding: 12px 0; text-align: center; border-radius: 6px;
          text-decoration: none; display: inline-block;">
   Click Here
 </a>
