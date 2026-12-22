@@ -288,11 +288,11 @@ describe("the parts of the detectors a reproduction does not reach", () => {
     ).toEqual(["outlook-first-class-only"]);
   });
 
-  it("finds a conflict declared inside a media query", () => {
+  it("leaves out a conflict inside a media query: Word never reads it (probe sheet 07, c20-c24)", () => {
     const found = checkStyleSurvival(
       doc(`<style>@media screen{.a{color:red}.b{color:blue}} </style>`, `<div class="a b">x</div>`),
     ).issues.map((i) => i.rule);
-    expect(found).toContain("outlook-first-class-only");
+    expect(found).not.toContain("outlook-first-class-only");
   });
 
   it("treats a child combinator as a descendant rule", () => {

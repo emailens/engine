@@ -28,9 +28,11 @@ import { MAX_HTML_SIZE, MAX_WARNING_LOCATIONS } from "./constants";
 import { loadHtml, unwrapJsxRawHtml, type AnalysisOptions } from "./parse-html";
 import { resolveMsoBranch } from "./vml-render";
 import { applyIntent, SQUARE_CORNERS } from "./intent-score";
+import { losesNothing } from "./nothing-lost";
 
 /** The one client that reads conditional comments. */
 const WORD_ENGINE_CLIENT = "outlook-windows-legacy";
+const ALL_CLIENT_IDS: readonly string[] = EMAIL_CLIENTS.map((c) => c.id);
 import { cssBlockAnchor, locInAttr, locInCssBlock, locOfAttr, locOfElement } from "./source-location";
 import type { CSSWarning, FixType, Framework, SourceLocation, SupportLevel, TargetingPolicy } from "./types";
 import {
@@ -504,6 +506,7 @@ export function analyzeEmailFromDom(
         enter(node: csstree.CssNode) {
           if (node.type === "Atrule") {
             parsedAtRules.add(`@${node.name}`);
+            const outerScope = currentAtRuleScope;
             if (node.prelude) {
               const preludeRaw = csstree.generate(node.prelude);
               const prelude = preludeRaw.toLowerCase();
@@ -521,6 +524,11 @@ export function analyzeEmailFromDom(
             atRuleScopeStack.push(currentAtRuleScope);
             recordSelectorLoc(`@${node.name}`, node.loc, currentAtRuleScope);
             recordPropertyScope(`@${node.name}`, currentAtRuleScope);
+            // Outlook Classic skips the whole block, so nothing in it is its loss.
+            if (node.name.toLowerCase() === "media" && currentAtRuleScope === outerScope) {
+              currentAtRuleScope = (outerScope ?? ALL_CLIENT_IDS).filter((id) => id !== WORD_ENGINE_CLIENT);
+              atRuleScopeStack[atRuleScopeStack.length - 1] = currentAtRuleScope;
+            }
           }
           // A rule or at-rule inside a rule is CSS nesting (Tailwind v4 nests
           // @media inside its utility classes); almost no client reads it.
@@ -694,7 +702,7 @@ export function analyzeEmailFromDom(
         }
       }
 
-      if (CSS_PROPERTY_SET.has(prop)) {
+      if (CSS_PROPERTY_SET.has(prop) && !losesNothing($, el, style, prop)) {
         const rawDeclared = getStyleValues(style, prop);
         const declared = cssVariables.size > 0
           ? rawDeclared.map((v) => (v.includes("var(") ? resolveCssValue(v, cssVariables).resolved : v))

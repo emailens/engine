@@ -9,6 +9,8 @@ import {
   detectSelectorListTargetingScope,
   inlineTargetingScope,
 } from "./rules/targeting-matchers";
+import { losesNothing } from "./nothing-lost";
+import { parseInlineStyle } from "./style-utils";
 import { checkSize } from "./size-checker";
 import { checkStyleSurvival } from "./style-survival";
 import type { CSSWarning, Framework, Severity, VmlReport } from "./types";
@@ -132,7 +134,7 @@ function adjustOutlook(
     message: string,
     createInfo: boolean,
   ) => {
-    const buckets = classify($, rules, test, cover, client);
+    const buckets = classify($, rules, property, test, cover, client);
     // One disagreeing row is a lost intent even when every cell is a td.
     if (property === "padding" && rowPaddingDisagrees($)) {
       for (const key of buckets.keys()) buckets.set(key, "open");
@@ -262,6 +264,7 @@ function fixFields(
 function classify(
   $: CheerioAPI,
   rules: StyleRule[],
+  property: string,
   test: StyleTest,
   cover: (el: AnyNode, style: string) => boolean,
   client: string,
@@ -276,7 +279,7 @@ function classify(
     const style = $(el).attr("style") ?? "";
     // Nothing to lose on an element that is not shown (a preheader).
     if (/(?:^|;)\s*display\s*:\s*none\b/i.test(style)) continue;
-    if (!test(style)) continue;
+    if (!test(style) || losesNothing($, el, style, property)) continue;
     mark(elementKey($, el), !cover(el, style));
   }
   for (const rule of rules) {
@@ -365,6 +368,8 @@ function styleRules($: CheerioAPI, client: string): StyleRule[] {
     csstree.walk(ast, {
       enter(node: csstree.CssNode) {
         if (node.type === "Atrule") {
+          // Outlook Classic never reads an @media block.
+          if (client === WORD && node.name.toLowerCase() === "media") return csstree.walk.skip;
           const prelude = node.prelude ? csstree.generate(node.prelude) : "";
           stack.push(atScope);
           const own = prelude ? detectAtRuleTargetingScope(prelude) : null;
@@ -648,8 +653,9 @@ function backgroundsOf(style: string): string[] {
 
 function wrapperRepeats($: CheerioAPI, value: string): boolean {
   let repeats = false;
-  $("table, td, th").each((_, el) => {
-    if (!fullWidth($, el)) return;
+  const rules = styleRules($, GMAIL[0]).filter((rule) => narrows(rule.body));
+  $("table, td, th, div").each((_, el) => {
+    if (!(tagName(el) === "div" ? wrapsMessage($, el, rules) : fullWidth($, el))) return;
     const candidates = [
       ...backgroundsOf($(el).attr("style") ?? ""),
       $(el).attr("bgcolor") ?? "",
@@ -658,6 +664,51 @@ function wrapperRepeats($: CheerioAPI, value: string): boolean {
     if (candidates.some((candidate) => normalise(candidate) === value)) repeats = true;
   });
   return repeats;
+}
+
+/** Values that leave a block as wide as its parent, in the flow and shown. */
+const KEEPS_FULL_WIDTH: Record<string, RegExp> = {
+  width: /^(?:100%|auto)?$/i,
+  "max-width": /^(?:100%|none)?$/i,
+  float: /^(?:none)?$/i,
+  position: /^(?:static|relative)?$/i,
+  display: /^(?:block)?$/i,
+  "margin-left": /^(?:0[a-z%]*|auto)?$/i,
+  "margin-right": /^(?:0[a-z%]*|auto)?$/i,
+};
+
+/** Does this style make a block narrower than its parent, move it or hide it? */
+function narrows(style: string): boolean {
+  const css = parseInlineStyle(style.replace(/^{|}$/g, ""));
+  const read = (prop: string) => (css.get(prop) ?? "").replace(/!\s*important/i, "").trim();
+  const [top, right = top, , left = right] = read("margin").split(/\s+/);
+  return (
+    [left, right].some((side) => !KEEPS_FULL_WIDTH["margin-left"].test(side)) ||
+    Object.entries(KEEPS_FULL_WIDTH).some(([prop, keeps]) => !keeps.test(read(prop)))
+  );
+}
+
+/**
+ * A `<div>` is as wide as its parent, so one that wraps the whole message
+ * repeats the body's background. Real Gmail, Yahoo and Proton drew it across
+ * the message column for three senders (fidelity bench 2026-11-09).
+ */
+function wrapsMessage($: CheerioAPI, el: AnyNode, narrowing: StyleRule[]): boolean {
+  for (let node = $(el); node.length && !node.is("body"); node = node.parent()) {
+    if (!node.is("div, center")) return false;
+    if (narrows(node.attr("style") ?? "")) return false;
+    if (narrowing.some((rule) => select($, rule.selector).includes(node[0]))) return false;
+    if (node.siblings().toArray().some((sibling) => !rendersNothing($, sibling))) return false;
+  }
+  return true;
+}
+
+/** Hidden, or no text and no picture bigger than an open pixel. */
+function rendersNothing($: CheerioAPI, el: AnyNode): boolean {
+  if ($(el).is("style, script") || /display\s*:\s*none/i.test($(el).attr("style") ?? "")) return true;
+  if ($(el).text().trim() !== "") return false;
+  return $(el).find("img").add($(el).filter("img")).toArray()
+    .every((img) => Number($(img).attr("width") || Infinity) <= 1);
 }
 
 function fullWidth($: CheerioAPI, el: AnyNode): boolean {

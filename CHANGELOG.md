@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Six kinds of finding that cost a point for nothing are gone. All came from
+  one Klaviyo sale email that rendered whole and scored 61 in Outlook Classic:
+  - `body-background`, when a full-width wrapper `<div>` repeats the colour.
+    Real Gmail, Yahoo and Proton draw that `<div>` across the message.
+  - `background-position`, `-repeat`, `-size` and `-origin` with no background
+    image to place.
+  - Anything inside `@media`, for Outlook Classic: it never reads the block.
+  - `border-spacing` on collapsed borders, or a zero beside `cellspacing="0"`.
+  - `height` on a 1px open pixel in Yahoo Mail and AOL.
+  - `word-break` on an element with no text.
+
 ## 0.19.6 - 2026-12-20
 
 ### Fixed

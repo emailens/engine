@@ -68,11 +68,11 @@ const TEXT_SHADOW_HTML = `<html><body>
 </body></html>`;
 
 const BG_SIZE_HTML = `<html><body>
-  <div style="background-size: cover;">Content</div>
+  <div style="background-image: url(a.png); background-size: cover;">Content</div>
 </body></html>`;
 
 const BG_POSITION_HTML = `<html><body>
-  <div style="background-position: center;">Content</div>
+  <div style="background-image: url(a.png); background-position: center;">Content</div>
 </body></html>`;
 
 const VERTICAL_ALIGN_HTML = `<html><body>

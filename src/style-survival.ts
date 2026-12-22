@@ -112,7 +112,10 @@ function readSheet(ast: csstree.CssNode): Sheet {
 
   csstree.walk(ast, {
     visit: "Rule",
-    enter(rule: csstree.CssNode) {
+    enter(this: csstree.WalkContext, rule: csstree.CssNode) {
+      // The two class checks below are about Outlook Classic, which never
+      // reads an @media block.
+      const inMedia = this.atrule?.name.toLowerCase() === "media";
       if (rule.type !== "Rule" || rule.prelude.type !== "SelectorList") return;
       const props = new Set<string>();
       csstree.walk(rule.block, {
@@ -149,12 +152,12 @@ function readSheet(ast: csstree.CssNode): Sheet {
         );
         if (hasCombinator) {
           const head = parts[0];
-          if (head?.type === "ClassSelector") classesWithDescendants.add(head.name);
+          if (head?.type === "ClassSelector" && !inMedia) classesWithDescendants.add(head.name);
           continue;
         }
 
         // A lone `.class` rule: record what it sets, for the first-class check.
-        if (parts.length === classes.length && classes.length === 1) {
+        if (!inMedia && parts.length === classes.length && classes.length === 1) {
           const name = (classes[0] as csstree.ClassSelector).name;
           const seen = propsByClass.get(name) ?? new Set<string>();
           for (const p of props) seen.add(p);
