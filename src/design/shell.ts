@@ -95,7 +95,7 @@ export const CLIENT_VIEWPORTS: Record<string, ClientViewport> = {
   fastmail: { width: 600, height: 900, deviceScaleFactor: 2 },
 
   // Mobile clients , real per-device CSS (device-independent px) widths, 2x.
-  // iOS = iPhone 14/15/16 class (393). Android Gmail/Outlook = Pixel class (412).
+  // iOS = the captured iPhone, 1206px at 3x (402). Android Gmail/Outlook = Pixel class (412).
   // Samsung = Galaxy S class (360). These drive both the live preview frame
   // width and the screenshot viewport, so they must be the true device widths.
   // Gmail Android is the width of its message view, not the screen: a probe on
@@ -108,13 +108,13 @@ export const CLIENT_VIEWPORTS: Record<string, ClientViewport> = {
     isMobile: true,
   },
   "gmail-ios": {
-    width: 393,
+    width: 402,
     height: 852,
     deviceScaleFactor: 2,
     isMobile: true,
   },
   "outlook-ios": {
-    width: 393,
+    width: 402,
     height: 852,
     deviceScaleFactor: 2,
     isMobile: true,
@@ -126,7 +126,7 @@ export const CLIENT_VIEWPORTS: Record<string, ClientViewport> = {
     isMobile: true,
   },
   "apple-mail-ios": {
-    width: 393,
+    width: 402,
     height: 852,
     deviceScaleFactor: 2,
     isMobile: true,
@@ -144,7 +144,7 @@ export const CLIENT_VIEWPORTS: Record<string, ClientViewport> = {
     isMobile: true,
   },
   "yahoo-mail-ios": {
-    width: 393,
+    width: 402,
     height: 852,
     deviceScaleFactor: 2,
     isMobile: true,
@@ -245,7 +245,9 @@ export const CLIENT_SHELLS: Record<string, ClientShell> = {
     fontFamily: "-apple-system, Roboto, Helvetica, Arial, sans-serif",
     paneBg: "#ffffff",
     paneBgDark: "#202125",
-    paddingX: 16,
+    // 24 on each side in 28 of 34 real captures with an edge to read, 0 for
+    // Apple Mail below in 31 (the app's client-viewports.test.ts, 2026-12-23).
+    paddingX: 24,
     paddingY: 0,
     extraCss: "word-wrap:break-word;overflow:hidden;",
   },
@@ -322,7 +324,7 @@ export const CLIENT_SHELLS: Record<string, ClientShell> = {
     fontFamily: "-apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif",
     paneBg: "#ffffff",
     paneBgDark: "#ffffff",
-    paddingX: 16,
+    paddingX: 0,
     paddingY: 8,
   },
   "yahoo-mail": {
@@ -786,8 +788,8 @@ export function applyClientMutations(html: string, clientId: string): string {
   if (isMungeClient(clientId) && !isResponsiveEmail(html)) {
     result = injectStyleIntoHtml(result, MUNGE_STYLE);
   }
-  if (clientId === "gmail-android")
-    result = zoomText(result, GMAIL_ANDROID_TEXT_ZOOM);
+  const zoom = TEXT_ZOOM[clientId];
+  if (zoom) result = zoomText(result, zoom);
 
   // A bgcolor bar in a max-height:0 div overflows on purpose: it paints the
   // previous section's colour behind the next section's rounded top corners.
@@ -801,7 +803,11 @@ export function applyClientMutations(html: string, clientId: string): string {
 // Gmail a 16px ruler with a 24px line drew 1.073x wide in two probes, short
 // and long text alike, while a 300x200 box painted at exactly 2.625 px per CSS
 // px (2026-11-04). Relative sizes (em, %, unitless) follow their parent.
-const GMAIL_ANDROID_TEXT_ZOOM = 1.073;
+// Outlook's app does the same at 1.047x (the app's mobile-render-model.test.ts).
+const TEXT_ZOOM: Record<string, number> = {
+  "gmail-android": 1.073,
+  "outlook-android": 1.047,
+};
 
 // ponytail: absolute px/pt in font-size and line-height only; the `font`
 // shorthand, keywords and <font size> keep their size until an email needs them.
@@ -1814,8 +1820,10 @@ const WORD_FONT_METRICS_TAG = `<style>${WORD_CLOUD_FONTS_STYLE}${WORD_FONT_METRI
 
 // Android has no Arial or Helvetica: they alias to the system sans, Roboto. On
 // the worker's Gmail an Arial ruler painted the same pixels as a Roboto one,
-// where Arimo draws it 0.953x as wide (2026-11-04).
-const GMAIL_ANDROID_FONTS_TAG = `<style>${[
+// where Arimo draws it 0.953x as wide (2026-11-04). Yahoo's app does the same;
+// Outlook's draws Arial itself (2026-12-23). Samsung Mail has no capture.
+const DRAWS_ARIAL_AS_ROBOTO = new Set(["gmail-android", "yahoo-mail-android"]);
+const ANDROID_FONTS_TAG = `<style>${[
   "Arial",
   "Helvetica",
   "Helvetica Neue",
@@ -2225,7 +2233,7 @@ export function prepareIframeHtml(
       (hasSegoe(clientId) ? FONT_FACE_TAG : NO_SEGOE_FACE_TAG) +
       (isApple(clientId) ? APPLE_SYSTEM_TAG : "") +
       (clientId === "outlook-windows-legacy" ? WORD_FONT_METRICS_TAG : "") +
-      (clientId === "gmail-android" ? GMAIL_ANDROID_FONTS_TAG : "") +
+      (DRAWS_ARIAL_AS_ROBOTO.has(clientId) ? ANDROID_FONTS_TAG : "") +
       SCROLLBAR_STYLE +
       shellStyle +
       scaleStyle,

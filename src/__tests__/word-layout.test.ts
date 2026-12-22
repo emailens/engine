@@ -272,8 +272,9 @@ describe("Word box model", () => {
       `<table><tr><td align="center" style="text-align:center"><table><tr><td id="inner"><p>x</p></td></tr></table><p id="own" style="text-align:center">y</p></td></tr></table>`,
     );
     expect(tag(out, 'id="inner"')).toMatch(/text-align:\s*left/);
-    // The outer cell keeps its own alignment; text in it is still centred.
-    expect(tag(out, "align=\"center\"")).toMatch(/text-align:\s*center/);
+    // The outer cell keeps its own alignment, as the attribute: a CSS
+    // text-align beside it would stop a browser centring the nested table.
+    expect(out).toContain('<td align="center">');
     expect(tag(out, 'id="own"')).toMatch(/text-align:\s*center/);
   });
 
@@ -358,6 +359,24 @@ describe("Word box model", () => {
 
   test("text-align:centre on a div centres a table inside it (03 c17)", () => {
     expect(tag(word(`<div id="t" style="text-align:center">${TABLE}</div>`), 'id="t"')).toContain('align="center"');
+  });
+
+  // MJML's ghost column: 320px and 550px wide in a 600px section, drawn in the
+  // middle by both real Outlook Classic captures of run bvHSogRT4Ih0
+  // (2026-12-22) and on the left by the preview.
+  test("text-align:centre on a cell centres a table inside it, as MJML writes a narrow column", () => {
+    const cell = tag(
+      word(`<table><tr><td id="t" style="padding:0px;text-align:center">${TABLE}</td></tr></table>`),
+      'id="t"',
+    );
+    expect(cell).toContain('align="center"');
+    expect(cell).not.toContain("text-align");
+  });
+
+  test("another alignment on a cell stays as written", () => {
+    const cell = tag(word(`<table><tr><td id="t" style="text-align:right">x</td></tr></table>`), 'id="t"');
+    expect(cell).toMatch(/text-align:\s*right/);
+    expect(cell).not.toContain("align=\"");
   });
 
   test("a width attribute written with px is not read (02 c06)", () => {

@@ -136,3 +136,15 @@ test("Yahoo web lays the email out in its 742px message column", () => {
   // bench, 2026-11-09). Same rule as the app's client-viewports.
   expect(buildShellStyle("yahoo-mail", "light")).toContain("max-width:742px");
 });
+
+// The same numbers as the app's client-viewports.test.ts, which names the
+// real captures behind them (2026-12-23).
+describe("phone message views, as measured on real captures", () => {
+  test.each([
+    ["apple-mail-ios", "0"],
+    ["gmail-ios", "24"],
+    ["outlook-ios", "16"],
+  ])("%s leaves %spx at each side", (client, px) => {
+    expect(/padding:\d+px (\d+)px/.exec(buildShellStyle(client, "light"))?.[1]).toBe(px);
+  });
+});

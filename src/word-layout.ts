@@ -704,9 +704,14 @@ export function applyWordBoxModel($: CheerioAPI): void {
       props.delete(prop);
     }
 
-    if (tag === "div" && /^center$/i.test(props.get("text-align") ?? "") && !$(el).attr("align")) {
-      // `text-align:center` on a div centres a table inside it, as the align
-      // attribute does (03-columns c17). In a browser only the attribute does,
+    if (
+      (tag === "div" || tag === "td" || tag === "th") &&
+      /^center$/i.test(props.get("text-align") ?? "") &&
+      /^(?:center)?$/i.test($(el).attr("align") ?? "")
+    ) {
+      // `text-align:center` on a div or a cell centres a table inside it, as
+      // the align attribute does (03-columns c17; MJML's narrow columns, run
+      // bvHSogRT4Ih0, 2026-12-22). In a browser only the attribute does,
       // and only when no text-align declaration overrides it; the attribute
       // centres the text as well, so nothing is lost by the swap.
       $(el).attr("align", "center");

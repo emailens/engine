@@ -755,9 +755,6 @@ const CLIENT_CONFIGS: Record<string, ClientTransformConfig> = {
     strippedProperties: OUTLOOK_WEB_STRIPPED,
     stripMode: "strip",
     stripStyleAnimations: true,
-    // No web font, as on Mac: postmark~welcome's @import of Nunito Sans drew
-    // Arial on the worker's new Outlook (bench 2026-11-09); caniemail agrees.
-    dropAtRules: /^@font-face\b|^@import\b/i,
     // @media reads the window, not the reading pane: of 27 emails with a
     // max-width query firing at 620, the worker's new Outlook drew none
     // mobile (bench 2026-11-09). 766 is that read window, 957 px at 125%.
@@ -862,12 +859,7 @@ const CLIENT_CONFIGS: Record<string, ClientTransformConfig> = {
     stripStyleAnimations: true,
     dropSelectors:
       /:nth-child|:nth-last-child|:nth-of-type|:nth-last-of-type|:not\(|:has\(|\[data-|::?before|::?after|(?:[.#][\w-]+|\])(?:\[[^\]]*\])*:(?:first-child|last-child|first-of-type|last-of-type|only-child|only-of-type|link|visited|checked|hover|focus|active|target)/,
-    // No web font either: a Google Fonts <link>, an @import and a remote
-    // @font-face all fell back to the stack's next font on real Outlook for
-    // Mac, where Apple Mail on the same Mac drew them (real-device runs
-    // 6UOu1JWi1l9C, Z2Hn_aEsftuG, _YHEeChhj-3_; caniemail agrees). The
-    // <link> goes with stripExternalStylesheets below.
-    dropAtRules: /^@supports\b|^@media\s+(?:only\s+)?[a-z]+\s*$|^@media\b.*[<>=]|^@font-face\b|^@import\b/i,
+    dropAtRules: /^@supports\b|^@media\s+(?:only\s+)?[a-z]+\s*$|^@media\b.*[<>=]/i,
     dropValues:
       /minmax\(|repeat\(|conic-gradient\(|linear-gradient\(|radial-gradient\(|var\(|calc\(|min\(|max\(|clamp\(|\b(?:hsla?|hwb|lab|lch|oklab|oklch|color)\(|^position:\s*(?:relative|absolute|fixed)/,
     dropProperties:
@@ -1075,6 +1067,24 @@ export function applyObservations(
   }
 }
 applyObservations(OBSERVED_OVERRIDES, CLIENT_CONFIGS);
+
+/**
+ * A client loads a web font only as CSS_SUPPORT says it does. Each config used
+ * to say it again by hand, and the ones that did not drew the font where the
+ * real client fell back (web-fonts-follow-support.test.ts has the devices).
+ * Word's fonts are word-layout.ts's, which reads the @font-face rules.
+ */
+function applyWebFontSupport(configs: Record<string, ClientTransformConfig>): void {
+  for (const [clientId, config] of Object.entries(configs)) {
+    if (isWordEngineClient(clientId)) continue;
+    const ignores = (feature: string) => CSS_SUPPORT[feature][clientId] === "unsupported";
+    if (ignores("<link>")) config.stripExternalStylesheets = true;
+    const rules = ["@font-face", "@import"].filter(ignores).map((rule) => `^${rule}\\b`);
+    if (config.dropAtRules) rules.push(config.dropAtRules.source);
+    if (rules.length > 0) config.dropAtRules = new RegExp(rules.join("|"), "i");
+  }
+}
+applyWebFontSupport(CLIENT_CONFIGS);
 
 /** A text-decoration value that is only line keywords (`underline`, `none`...). */
 const TEXT_DECORATION_LINE = /^(?:none|underline|overline|line-through|blink)(?:\s+(?:underline|overline|line-through|blink))*\s*(?:!important)?$/i;

@@ -11,7 +11,7 @@ describe("layoutWidth", () => {
   });
 
   test("a phone lays out at its device width", () => {
-    expect(layoutWidth("apple-mail-ios")).toBe(393);
+    expect(layoutWidth("apple-mail-ios")).toBe(402);
   });
 
   test("Gmail Android lays out at its message view, not the screen", () => {
