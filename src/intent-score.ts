@@ -9,7 +9,7 @@ import {
   detectSelectorListTargetingScope,
   inlineTargetingScope,
 } from "./rules/targeting-matchers";
-import { losesNothing } from "./nothing-lost";
+import { losesNothing, reached } from "./nothing-lost";
 import { parseInlineStyle } from "./style-utils";
 import { checkSize } from "./size-checker";
 import { checkStyleSurvival } from "./style-survival";
@@ -157,10 +157,10 @@ function adjustOutlook(
   apply(word$, wordRules, WORD, "background-repeat", backgroundLayer("repeat"), wordFill, "Outlook Classic drops background-repeat, and no v:fill covers it.", true);
   apply(word$, wordRules, WORD, "background-origin", backgroundLayer("origin"), wordFill, "Outlook Classic drops background-origin, and no v:fill covers it.", true);
   apply(word$, wordRules, WORD, "linear-gradient", hit(/linear-gradient\s*\(/i), wordFill, "Outlook Classic drops this linear-gradient, and no v:fill covers it.", true);
-  apply(word$, wordRules, WORD, "max-width", hit(/max-width\s*:/i), (el, style) => maxWidthCovered(word$, el, style), "Outlook Classic only honours max-width on a table. Wrap the element in a table with a fixed width.", true);
+  apply(word$, wordRules, WORD, "max-width", hit(/max-width\s*:(?!\s*none)/i), (el, style) => maxWidthCovered(word$, el, style), "Outlook Classic only honours max-width on a table. Wrap the element in a table with a fixed width.", true);
   apply(word$, wordRules, WORD, "min-width", hit(/min-width\s*:/i), (el, style) => minWidthCovered(word$, el, style), "Outlook Classic ignores min-width. Give the box a width, or put it in a cell with one.", true);
   apply(word$, wordRules, WORD, "padding", nonZeroPadding, (el) => paddingCovered(word$, el, true), "Outlook Classic drops this padding. Put it on a table cell, or set mso-padding-alt on one.", true);
-  apply(word$, wordRules, WORD, "float", hit(/float\s*:/i), never, "Outlook Classic drops this float. The MSO branch needs a table with align.", true);
+  apply(word$, wordRules, WORD, "float", hit(/float\s*:(?!\s*none)/i), never, "Outlook Classic drops this float. The MSO branch needs a table with align.", true);
   apply(word$, wordRules, WORD, "display:flex", hit(/display\s*:\s*(?:inline-)?flex\b/i), never, "Outlook Classic receives this flex box. The MSO branch needs a table.", true);
   apply(word$, wordRules, WORD, "display:grid", hit(/display\s*:\s*(?:inline-)?grid\b/i), never, "Outlook Classic receives this grid box. The MSO branch needs a table.", true);
 
@@ -284,8 +284,9 @@ function classify(
   }
   for (const rule of rules) {
     if (!test(rule.body)) continue;
-    const nodes = select($, rule.selector);
-    mark("", nodes.length === 0 || nodes.some((el) => !cover(el, rule.body)));
+    const nodes = reached($, rule.selector.split(","));
+    if (nodes?.length === 0) continue;
+    mark("", !nodes || nodes.some((el) => !cover(el, rule.body)));
   }
   return buckets;
 }

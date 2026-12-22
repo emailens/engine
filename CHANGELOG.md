@@ -14,6 +14,19 @@
   - `border-spacing` on collapsed borders, or a zero beside `cellspacing="0"`.
   - `height` on a 1px open pixel in Yahoo Mail and AOL.
   - `word-break` on an element with no text.
+- Findings now follow the DOM real Yahoo Mail and Proton Mail deliver,
+  checked over 381 stored previews (no worst-client score fell):
+  - Proton keeps `text-decoration` and `min-height`; `box-shadow`,
+    `text-shadow` and `visibility` depend on the other styles beside them.
+  - Yahoo Mail on the web drops `box-shadow`. This is the one new warning.
+  - A `font-family` Yahoo drops is quiet when the text lands in the same font.
+  - A `<link>` that only loads a web font is a warning, not an error.
+- A style rule that reaches no element no longer counts, and one that does is
+  judged by those elements, as an inline style is. A rule stays counted when
+  its elements cannot be seen (Outlook comments, templated class names).
+- Values that change nothing are quiet: `overflow: hidden` or `clip` with no
+  height or `nowrap` to clip by, a percentage height with no sized parent,
+  `float: none`, `max-height: none`, `max-width: none`.
 
 ## 0.19.6 - 2026-12-20
 

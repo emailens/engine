@@ -217,6 +217,10 @@ export const OBSERVED_OVERRIDES: Record<string, Record<string, Observation>> = {
       note: "Partial. Ignored inside the background shorthand (`background: url() 0 0 / cover`): the image draws at its natural size. The background-size property written on its own works.",
     },
   },
+  // caniemail says unsupported; the declaration was delivered every time.
+  "min-height": {
+    protonmail: protonWeb("supported", "Kept in 4 of 4 inline declarations, across 4 emails."),
+  },
   "text-decoration": {
     // caniemail says unsupported; `none` and `underline` alike were kept.
     protonmail: protonWeb("supported", "Kept in 552 of 552 inline declarations, across 75 emails."),

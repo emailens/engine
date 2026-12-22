@@ -4165,7 +4165,7 @@ const CSS_SUPPORT_TABLE = {
     "samsung-mail": "supported",
     "thunderbird": "supported",
     "hey-mail": "supported",
-    "protonmail": "unsupported",
+    "protonmail": "supported",
     "aol": "supported",
     "fastmail": "supported",
     "superhuman": "supported",
@@ -7636,6 +7636,9 @@ export const CSS_SUPPORT_NOTES: Record<
     "gmail-android": ["Partial. Not supported with non Google accounts."],
     "gmail-ios": ["Partial. Not supported with non Google accounts."],
     "samsung-mail": ["Partial. Not supported with Microsoft accounts."],
+  },
+  "min-height": {
+    "protonmail": ["Observed 2026-11-09 (Emailens fidelity bench, Proton Mail web (Chrome), delivered DOM, our own seed inbox): Kept in 4 of 4 inline declarations, across 4 emails."],
   },
   "mix-blend-mode": {
     "gmail-android": ["Partial. Not supported with non Google accounts."],

@@ -1,4 +1,5 @@
 import * as cheerio from "cheerio";
+import type { AnyNode } from "domhandler";
 import * as csstree from "css-tree";
 import {
   CSS_SUPPORT,
@@ -28,7 +29,7 @@ import { MAX_HTML_SIZE, MAX_WARNING_LOCATIONS } from "./constants";
 import { loadHtml, unwrapJsxRawHtml, type AnalysisOptions } from "./parse-html";
 import { resolveMsoBranch } from "./vml-render";
 import { applyIntent, SQUARE_CORNERS } from "./intent-score";
-import { losesNothing, yahooFontSame } from "./nothing-lost";
+import { losesNothing, reached, ruleLosesNothing, yahooFontSame } from "./nothing-lost";
 
 /** The one client that reads conditional comments. */
 const WORD_ENGINE_CLIENT = "outlook-windows-legacy";
@@ -508,10 +509,14 @@ export function analyzeEmailFromDom(
       let currentRuleScope: readonly string[] | null = null;
       /** Rules we are inside: above zero, a rule or at-rule is nested. */
       let ruleDepth = 0;
+      /** What the rule we are in reaches and says; null when we cannot tell. */
+      let reach: { els: AnyNode[]; body: string } | null = null;
+      const inKeyframes: boolean[] = [];
 
       csstree.walk(ast, {
         enter(node: csstree.CssNode) {
           if (node.type === "Atrule") {
+            inKeyframes.push(/keyframes$/i.test(node.name));
             parsedAtRules.add(`@${node.name}`);
             const outerScope = currentAtRuleScope;
             if (node.prelude) {
@@ -556,10 +561,18 @@ export function analyzeEmailFromDom(
               });
               const selScope = detectSelectorListTargetingScope(selectors);
               currentRuleScope = selScope ?? currentAtRuleScope;
+              if (ruleDepth === 1) {
+                // A client hack names elements only that client adds.
+                const els = selScope || inKeyframes.includes(true) ? null : reached($, selectors);
+                reach = els && { els, body: csstree.generate(node.block).slice(1, -1) };
+              }
             } else {
               currentRuleScope = currentAtRuleScope;
             }
           }
+          // A rule that reaches no element is a template's leftover: whatever it
+          // asks for, no client loses it here.
+          if (reach && !reach.els.length && ruleDepth > 0) return;
           // Detect pseudo-classes and pseudo-elements in selectors
           if (node.type === "PseudoClassSelector") {
             detectedPseudoClasses.add(`:${node.name}`);
@@ -573,6 +586,7 @@ export function analyzeEmailFromDom(
           }
           if (node.type === "Declaration") {
             const prop = node.property.toLowerCase();
+            if (reach && ruleLosesNothing($, reach.els, reach.body, prop)) return;
             const valueStr = csstree.generate(node.value);
 
             // Check CSS Custom Properties (CSS variables) support
@@ -630,9 +644,10 @@ export function analyzeEmailFromDom(
         },
         leave(node: csstree.CssNode) {
           if (node.type === "Rule") {
-            ruleDepth--;
+            if (--ruleDepth === 0) reach = null;
             currentRuleScope = currentAtRuleScope;
           } else if (node.type === "Atrule") {
+            inKeyframes.pop();
             atRuleScopeStack.pop();
             currentAtRuleScope = atRuleScopeStack[atRuleScopeStack.length - 1] ?? null;
             currentRuleScope = currentAtRuleScope;
@@ -1179,6 +1194,7 @@ const RESET_VALUES: Record<string, readonly string[]> = {
   width: ["auto"],
   "box-sizing": ["content-box"],
   "max-width": ["none"],
+  "max-height": ["none"],
   "min-width": ["0", "auto"],
   "min-height": ["0", "auto"],
   "box-shadow": ["none"],

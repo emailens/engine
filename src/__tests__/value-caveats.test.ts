@@ -352,7 +352,7 @@ describe("value-aware partial support: nothing else moves", () => {
       "font-weight": "400",
       "letter-spacing": "1px",
       margin: "16px",
-      overflow: "hidden",
+      overflow: "auto",
       position: "relative",
       "text-align": "center",
       transition: "opacity 0.3s ease",
@@ -639,7 +639,7 @@ describe("value-aware partial support: both paths, and the public one", () => {
     // have to be narrowed to the declarations the caveat is about. Underlining
     // `font-size: 14px` next to "rem values are not supported" is worse than
     // having no position at all.
-    const mixed = `<!doctype html>\n<html><head><style>\n.a { font-size: 14px; }\n.b { font-size: 1rem; }\n</style></head><body></body></html>`;
+    const mixed = `<!doctype html>\n<html><head><style>\n.a { font-size: 14px; }\n.b { font-size: 1rem; }\n</style></head><body class="a b"></body></html>`;
     const w = analyzeEmail(mixed, undefined, { positions: true }).find(
       (x) => x.property === "font-size" && x.client === "outlook-windows-legacy",
     );
@@ -648,7 +648,7 @@ describe("value-aware partial support: both paths, and the public one", () => {
     expect(w?.loc?.line).toBe(4);
 
     // Both declarations trigger: both are listed, in document order.
-    const both = `<!doctype html>\n<html><head><style>\n.a { font-size: 2rem; }\n.b { font-size: 1rem; }\n</style></head><body></body></html>`;
+    const both = `<!doctype html>\n<html><head><style>\n.a { font-size: 2rem; }\n.b { font-size: 1rem; }\n</style></head><body class="a b"></body></html>`;
     const w2 = analyzeEmail(both, undefined, { positions: true }).find(
       (x) => x.property === "font-size" && x.client === "outlook-windows-legacy",
     );

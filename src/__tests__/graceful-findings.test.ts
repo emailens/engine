@@ -26,7 +26,7 @@ describe("a reset is not a finding", () => {
   test("a stylesheet of resets is quiet, a mixed one points at the real value", () => {
     const quiet = doc("<style>img{outline:none} a{outline:0}</style>", "<p>x</p>");
     expect(find(quiet, "outlook-windows-legacy", "outline")).toEqual([]);
-    const mixed = doc("<style>img{outline:none} a{outline:2px solid red}</style>", "<p>x</p>");
+    const mixed = doc("<style>img{outline:none} a{outline:2px solid red}</style>", "<p><a>x</a></p>");
     expect(find(mixed, "outlook-windows-legacy", "outline").length).toBe(1);
   });
 });

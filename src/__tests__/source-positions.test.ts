@@ -29,7 +29,7 @@ const LINES = [
   /*  5 */ "    .hero { box-shadow: 0 2px 4px #000; }",
   /*  6 */ "  </style>",
   /*  7 */ "</head>",
-  /*  8 */ "<body>",
+  /*  8 */ '<body class="card hero">',
   /*  9 */ '  <h1>Hello {{first_name}}</h1>',
   /* 10 */ '  <h3>Skipped a level</h3>',
   /* 11 */ '  <a href="http://example.com">read more</a>',
@@ -411,7 +411,7 @@ describe("robustness", () => {
   });
 
   test("a <style> block on a single line with the content inline resolves correctly", () => {
-    const oneLine = "<html><head><style>.a{border-radius:4px}</style></head><body>x</body></html>";
+    const oneLine = "<html><head><style>.a{border-radius:4px}</style></head><body class='a b'>x</body></html>";
     const w = analyzeEmail(oneLine, undefined, { positions: true }).find(
       (w) => w.property === "border-radius",
     );
@@ -424,7 +424,7 @@ describe("robustness", () => {
       "<html><head>",
       "<style>.a { border-radius: 4px; }</style>",
       "<style>.b { box-shadow: 0 0 1px #000; }</style>",
-      "</head><body>x</body></html>",
+      "</head><body class='a b'>x</body></html>",
     ].join("\n");
     const warnings = analyzeEmail(two, undefined, { positions: true });
     expect(slice(two, warnings.find((w) => w.property === "border-radius")!.loc!)).toBe(
@@ -440,7 +440,7 @@ describe("robustness", () => {
       "<html><head>",
       "<style>.a { { { border-radius </style>",
       "<style>.b { box-shadow: 0 0 1px #000; }</style>",
-      "</head><body>x</body></html>",
+      "</head><body class='a b'>x</body></html>",
     ].join("\n");
     const warnings = analyzeEmail(bad, undefined, { positions: true });
     const shadow = warnings.find((w) => w.property === "box-shadow");
@@ -625,7 +625,7 @@ describe("character references and mixed line endings resolve exactly", () => {
   test("a style block mixing CRLF and LF still resolves the declaration", () => {
     // A build that concatenates CSS with \n into a CRLF template produces this.
     const html =
-      "<html><head>\r\n<style>\r\n.a { color: red; }\n.b { border-radius: 4px; }\r\n</style>\r\n</head><body>x</body></html>";
+      "<html><head>\r\n<style>\r\n.a { color: red; }\n.b { border-radius: 4px; }\r\n</style>\r\n</head><body class='a b'>x</body></html>";
     const w = analyzeEmail(html, undefined, { positions: true }).find(
       (w) => w.property === "border-radius",
     );
@@ -768,7 +768,7 @@ describe("every occurrence is reported, not just the first", () => {
       "<html><head><style>",
       "  .a { border-radius: 4px; }",
       "  .b { border-radius: 8px; }",
-      "</style></head><body>x</body></html>",
+      "</style></head><body class='a b'>x</body></html>",
     ].join("\n");
     const w = analyzeEmail(css, undefined, { positions: true }).find(
       (w) => w.property === "border-radius",
@@ -825,7 +825,7 @@ describe("source positions: layout and visual findings", () => {
       "<html><head><style>",
       "  .hero { background: linear-gradient(#fff,#000); }",
       "  .body { font-family: Comic; }",
-      "</style></head><body>x</body></html>",
+      "</style></head><body class='a b'>x</body></html>",
     ].join("\n");
     const issues = checkVisual(css, { positions: true }).issues;
     expect(slice(css, issues.find((i) => i.rule === "missing-background-fallback")!.loc!)).toBe(
@@ -865,7 +865,7 @@ describe("source positions: layout and visual findings", () => {
     const css = [
       "<html><head><style>",
       "@media (max-width: 600px) { .a { color: red } }",
-      "</style></head><body>x</body></html>",
+      "</style></head><body class='a b'>x</body></html>",
     ].join("\n");
     const w = analyzeEmail(css, undefined, { positions: true }).find((w) => w.property === "@media");
     expect(w!.loc!.line).toBe(2);

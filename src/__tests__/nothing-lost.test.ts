@@ -1,3 +1,5 @@
+import { yahooFontSame } from "../nothing-lost";
+import * as cheerio from "cheerio";
 import { describe, expect, test } from "bun:test";
 import { analyzeEmail } from "../index";
 
@@ -119,4 +121,15 @@ describe("word-break with no words", () => {
       expect(severity(cell("https://example.com/a/link/too/long/for/its/line"), "word-break", client)).toBe("warning");
     }
   });
+});
+
+test("Yahoo web drops a quoted stack above too, so the one above that decides", () => {
+  const same = (outer: string) => {
+    const $ = cheerio.load(
+      `<div style="font-family:${outer}"><div style="font-family:'Lora',Georgia"><p style="font-family:'Open Sans',Arial">Hi</p></div></div>`,
+    );
+    return yahooFontSame($, $("p")[0]);
+  };
+  expect(same("Arial")).toBe(true);
+  expect(same("Georgia")).toBe(false);
 });

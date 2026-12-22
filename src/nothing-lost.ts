@@ -1,6 +1,6 @@
 import type { CheerioAPI } from "cheerio";
 import type { AnyNode } from "domhandler";
-import { getStyleValue } from "./style-utils";
+import { getStyleValue, parseInlineStyle, serializeStyle } from "./style-utils";
 
 /**
  * Inline declarations a client can drop without the reader losing anything,
@@ -76,10 +76,20 @@ const noLongWord: Check = ($, el, style, value) => {
  */
 const heightHeld: Check = ($, el, _style, value) => {
   const tag = el.type === "tag" ? el.name : "";
-  if (tag === "img" && /^[01](?:px)?$/.test(value)) return true;
   if (parseFloat($(el).attr("height") ?? "") === parseFloat(value)) return true;
-  return !/^(?:img|table|tr|td|th)$/.test(tag) && noText($, el, "", "") && !$(el).find("img, table").length;
+  if (tag === "img") return /^[01](?:px)?$/.test(value);
+  // A percentage needs a sized box around it to be a percentage of.
+  if (value.endsWith("%")) return !$(el).parents("[height], [style*=height]").length;
+  return !/^(?:table|tr|td|th)$/.test(tag) && $(el).text().trim() === "" && !$(el).find("img, table").length;
 };
+
+const HEIGHT = /(?:^|[;\s])(?:max-)?height\s*:\s*(?!auto|none)/i;
+const ONE_LINE = /white-space\s*:\s*nowrap/i;
+
+/** A box as tall as its content has nothing to clip. */
+const noClip: Check = ($, el, style, value) =>
+  /^(?:hidden|clip)\b/.test(value) && !HEIGHT.test(style) && !ONE_LINE.test(style) && $(el).attr("height") === undefined &&
+  !sheetSets($, el, HEIGHT) && !sheetSets($, el, ONE_LINE);
 
 const CHECKS: Record<string, Check> = {
   // Klaviyo and BEE write position, repeat and size on a wrapper that has only
@@ -100,7 +110,47 @@ const CHECKS: Record<string, Check> = {
     bare(getStyleValue(style, "border-collapse")) === "collapse" ||
     (value.split(/\s+/).every((v) => ZERO.test(v)) && $(el).attr("cellspacing")?.trim() === "0"),
   height: heightHeld,
+  overflow: noClip,
 };
+
+const TEMPLATED = /\{\{|\{%|<%|\*\||%%|\$\{/;
+
+/** Could an element we cannot see carry this selector's class or id? */
+function mayBeHidden($: CheerioAPI, selectors: string[]): boolean {
+  if ($("[class], [id]").toArray().some((el) => TEMPLATED.test(`${$(el).attr("class")} ${$(el).attr("id")}`))) return true;
+  // Outlook's own markup sits in conditional comments.
+  const comments = ($.html().match(/<!--\[if[\s\S]*?-->/gi) ?? []).join("\n");
+  return (selectors.join(" ").match(/[.#][\w-]+/g) ?? []).some((name) => comments.includes(name.slice(1)));
+}
+
+/**
+ * The elements a style rule reaches; null when that cannot be told: a selector
+ * cheerio cannot read, or a name only a comment or a template holds. A state (`:hover`) is dropped: the element
+ * is still there to have it.
+ */
+export function reached($: CheerioAPI, selectors: string[]): AnyNode[] | null {
+  const found: AnyNode[] = [];
+  for (const selector of selectors) {
+    const plain = selector.replace(/::?[a-z-]+(?:\([^)]*\))?/gi, "").trim();
+    if (!plain) return null;
+    try {
+      found.push(...$(plain).toArray());
+    } catch {
+      return null;
+    }
+  }
+  return found.length || !mayBeHidden($, selectors) ? found : null;
+}
+
+/** `losesNothing` for a rule: true when no element it reaches loses by it. */
+export function ruleLosesNothing($: CheerioAPI, els: AnyNode[], body: string, prop: string): boolean {
+  if (!CHECKS[prop]) return false;
+  return els.every((el) => {
+    const inline = parseInlineStyle($(el).attr("style") ?? "");
+    inline.delete(prop);
+    return losesNothing($, el, `${body};${serializeStyle(inline)}`, prop);
+  });
+}
 
 /** Yahoo web's own stack is "Helvetica Neue", Helvetica, Arial, sans-serif. */
 const YAHOO_FONT = /^(?:helvetica neue|helvetica|arial|sans-serif)$/;

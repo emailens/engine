@@ -787,10 +787,10 @@ describe("Analyzer Accuracy", () => {
       warnings.some((w) => w.property === "transition"),
     );
 
-    // Should detect overflow
+    // overflow:hidden with no height has nothing to clip
     tracker.check(
-      "Detects overflow",
-      warnings.some((w) => w.property === "overflow"),
+      "Quiet on overflow with nothing to clip",
+      !warnings.some((w) => w.property === "overflow"),
     );
 
     // Should detect position
@@ -883,10 +883,10 @@ describe("Analyzer Accuracy", () => {
       warnings.some((w) => w.property === "gap"),
     );
 
-    // Should detect overflow
+    // overflow:hidden with no height has nothing to clip
     tracker.check(
-      "Detects overflow",
-      warnings.some((w) => w.property === "overflow"),
+      "Quiet on overflow with nothing to clip",
+      !warnings.some((w) => w.property === "overflow"),
     );
 
     // Should detect transition
@@ -958,10 +958,10 @@ describe("Analyzer Accuracy", () => {
       warnings.some((w) => w.property === "position"),
     );
 
-    // Should detect overflow
+    // overflow:hidden with no height has nothing to clip
     tracker.check(
-      "Detects overflow",
-      warnings.some((w) => w.property === "overflow"),
+      "Quiet on overflow with nothing to clip",
+      !warnings.some((w) => w.property === "overflow"),
     );
 
     // Should detect transition

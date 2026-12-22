@@ -114,3 +114,72 @@ describe("<link> stylesheets", () => {
     expect(link("https://fonts.googleapis.com/css2?family=Inter", "https://example.com/site.css")).toBe("error");
   });
 });
+
+describe("a style rule counts only where it reaches an element that loses by it", () => {
+  const sheet = (css: string, body = `<p class="a">Hi</p>`) => page(body, `<style>${css}</style>`);
+  test("a rule that matches nothing is template leftovers", () => {
+    const html = sheet(".gone{padding:9px;box-shadow:0 0 2px #000} .gone:focus{color:red}", `<div class="a">Hi</div>`);
+    expect(sev(html, "box-shadow", "gmail-web")).toBeUndefined();
+    expect(sev(html, "padding", "outlook-windows-legacy")).toBeUndefined();
+    expect(sev(html, ":focus", "gmail-web")).toBeUndefined();
+  });
+  test("a live rule still counts, plain, listed, with a state, or inside @media", () => {
+    for (const css of [
+      ".a{box-shadow:0 0 2px #000}",
+      ".gone, .a{box-shadow:0 0 2px #000}",
+      ".a:hover{box-shadow:0 0 2px #000}",
+      "@media (max-width:480px){.a{box-shadow:0 0 2px #000}}",
+    ]) expect(sev(sheet(css), "box-shadow", "gmail-web"), css).toBe("warning");
+    expect(sev(sheet(".a:focus{color:red}"), ":focus", "gmail-web")).toBe("warning");
+    expect(sev(sheet("@media (max-width:480px){.gone{color:red}}"), "@media", "outlook-windows-legacy")).toBe("info");
+  });
+  test("keyframe steps are not selectors, and a client hack is not dead", () => {
+    expect(sev(sheet("@keyframes k{from{box-shadow:0 0 2px #000}to{opacity:1}}"), "box-shadow", "gmail-web")).toBe("warning");
+    expect(sev(sheet("u + .body .x{box-shadow:0 0 2px #000}"), "box-shadow", "gmail-web")).toBe("warning");
+  });
+  test("the element decides for a class as it does inline", () => {
+    expect(sev(sheet(".a{box-sizing:border-box}"), "box-sizing", "yahoo-mail")).toBeUndefined();
+    expect(sev(sheet(".a{box-sizing:border-box;width:100%}", `<p class="a" style="padding:9px">Hi</p>`), "box-sizing", "yahoo-mail")).toBe("warning");
+  });
+});
+
+test("a percent height has nothing to be a percent of", () => {
+  const y = (html: string) => sev(html, "height", "yahoo-mail");
+  expect(y(`<html><body style="height:100% !important"><p>Hi</p></body></html>`)).toBeUndefined();
+  expect(y(page(`<table style="height:100%"><tr><td>Hi</td></tr></table>`))).toBeUndefined();
+  expect(y(page(`<table height="300"><tr><td><div style="height:100%">Hi</div></td></tr></table>`))).toBe("warning");
+});
+
+describe("Outlook Classic", () => {
+  const w = (body: string, p: string, head = "") => sev(page(body, head), p, "outlook-windows-legacy");
+  test("float:none and max-height:none ask for nothing", () => {
+    expect(w(`<table style="float:none"><tr><td>Hi</td></tr></table>`, "float")).toBeUndefined();
+    expect(w(`<table style="float:left"><tr><td>Hi</td></tr></table>`, "float")).toBe("warning");
+    expect(w(`<p style="max-height:none">Hi</p>`, "max-height")).toBeUndefined();
+    expect(w(`<p style="max-width:none">Hi</p>`, "max-width")).not.toBe("warning");
+  });
+  test("overflow:hidden clips only where a height or a single line limits the box", () => {
+    expect(w(`<table style="overflow:hidden"><tr><td>Hi</td></tr></table>`, "overflow")).toBeUndefined();
+    expect(w(`<div style="overflow:hidden;max-height:0">Hi</div>`, "overflow")).toBe("warning");
+    expect(w(`<div style="overflow:hidden;white-space:nowrap">Hi</div>`, "overflow")).toBe("warning");
+    expect(w(`<div class="h" style="overflow:hidden">Hi</div>`, "overflow", "<style>.h{height:40px}</style>")).toBe("warning");
+  });
+});
+
+test("Proton web keeps min-height", () => {
+  expect(sev(page(`<div style="min-height:40px">Hi</div>`), "min-height", "protonmail")).toBeUndefined();
+});
+
+describe("a rule whose element we cannot see is not dead", () => {
+  const shadow = (body: string) => sev(page(body, "<style>.x-1{box-shadow:0 0 2px #000}</style>"), "box-shadow", "gmail-web");
+  test("a class used inside a conditional comment, or built by a template", () => {
+    expect(shadow(`<!--[if mso]><table class="x-1"><tr><td>Hi</td></tr></table><![endif]-->`)).toBe("warning");
+    expect(shadow(`<p class="x-{{ n }}">Hi</p>`)).toBe("warning");
+    expect(shadow(`<!-- header --><p class="y">Hi</p>`)).toBeUndefined();
+  });
+});
+
+test("a box that scrolls is still reported where it cannot", () => {
+  expect(sev(page(`<div style="overflow:auto">Hi</div>`), "overflow", "gmail-android")).toBe("info");
+  expect(sev(page(`<div style="overflow:auto">Hi</div>`), "overflow", "outlook-windows-legacy")).toBe("warning");
+});
