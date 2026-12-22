@@ -669,7 +669,7 @@ const YAHOO_STRIPPED = new Set(["position", "box-shadow", "transform", "animatio
 const TEXT_FILL = /^-webkit-text-fill-color$/i;
 const GRADIENT = /(?:linear|radial)-gradient\(/i;
 const YAHOO_IOS_STRIPPED = new Set([...YAHOO_STRIPPED, "opacity"]);
-// Real Yahoo Mail webmail drew a box-shadow (2026-10-14). The apps are unobserved.
+// Real Yahoo web drops box-shadow (0 of 6 kept, fidelity bench 2026-11-09).
 // It drops the flex item sizing (`flex`, `flex-basis`) and keeps display:flex
 // and width: a 34% label column collapsed to a letter wide (2026-10-27,
 // src/rules/observed-overrides.ts).
@@ -1001,8 +1001,9 @@ const CLIENT_CONFIGS: Record<string, ClientTransformConfig> = {
   // as CSS_SUPPORT), not hand-guessed; no manual re-verification debt.
   "protonmail": {
     id: "protonmail",
-    // caniemail: strips animation + external stylesheets + forms; supports
-    // position/transform/box-shadow/opacity/svg.
+    // caniemail: strips animation + external stylesheets + forms. It says
+    // box-shadow and transform work; real Proton web removes them from a mixed
+    // inline style (observed-overrides.ts).
     strippedProperties: new Set(["animation"]),
     stripMode: "strip",
     inlineAndStripStyles: false,

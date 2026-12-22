@@ -80,6 +80,14 @@ const newOutlookWindows = (note: string): Observation => ({
   note,
 });
 
+/** What Proton web kept of 102 emails sent to our own seed inbox. */
+const protonWeb = (level: SupportLevel, note: string): Observation => ({
+  level,
+  observed: "2026-11-09",
+  source: "Emailens fidelity bench, Proton Mail web (Chrome), delivered DOM, our own seed inbox",
+  note,
+});
+
 export const OBSERVED_OVERRIDES: Record<string, Record<string, Observation>> = {
   // Email Geeks #email-code, 2026-10-29: "Yahoo strips action and formaction".
   // Six forms sent to our Yahoo seed; the delivered HTML had neither.
@@ -139,17 +147,32 @@ export const OBSERVED_OVERRIDES: Record<string, Record<string, Observation>> = {
       "the Outlook Android app",
       "An element at `visibility:hidden` stayed visible. Use `display:none` (or remove the element) to hide it.",
     ),
+    protonmail: protonWeb(
+      "partial",
+      "Partial. Removed from an inline style that also holds other properties (0 of 22 kept). Use `display:none` to hide an element.",
+    ),
   },
   "box-shadow": {
-    "yahoo-mail": seen(
-      "supported",
-      "Emailens real-device probe, Yahoo Mail (Chrome)",
-      "A box-shadow on a table cell rendered with its offset and colour.",
+    // The 2026-10-14 probe drew one, on a provider device since found not to be
+    // real webmail. Our own Yahoo inbox removed it, as caniemail says.
+    "yahoo-mail": {
+      level: "unsupported",
+      observed: "2026-11-09",
+      source: "Emailens fidelity bench, Yahoo Mail web (Chrome), delivered DOM, our own seed inbox",
+      note: "Removed from the delivered email: 0 of 6 inline box-shadows kept, in 4 emails.",
+    },
+    protonmail: protonWeb(
+      "partial",
+      "Partial. Removed from an inline style that also holds other properties (0 of 6 kept). A style made only of it is left as written.",
     ),
   },
   // Sheet 22 case 13: a green text-shadow drew in Gmail and Outlook Android,
   // not in either Yahoo.
   "text-shadow": {
+    protonmail: protonWeb(
+      "partial",
+      "Partial. Removed from an inline style that also holds other properties (0 of 6 kept). A style made only of it is left as written.",
+    ),
     "yahoo-mail": worker(
       "unsupported",
       "Yahoo Mail web (Chrome)",
@@ -195,6 +218,8 @@ export const OBSERVED_OVERRIDES: Record<string, Record<string, Observation>> = {
     },
   },
   "text-decoration": {
+    // caniemail says unsupported; `none` and `underline` alike were kept.
+    protonmail: protonWeb("supported", "Kept in 552 of 552 inline declarations, across 75 emails."),
     "apple-mail-macos": seen(
       "partial",
       "Emailens real-device probe, Apple Mail (macOS)",

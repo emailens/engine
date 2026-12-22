@@ -116,7 +116,7 @@ describe("word-break with no words", () => {
     const cell = (inner: string) => page(`<table><tr><td style="word-break:break-word">${inner}</td></tr></table>`);
     for (const client of ["yahoo-mail", WORD]) {
       expect(severity(cell(`<img src="https://example.com/a.png" alt="Sale">`), "word-break", client)).toBeUndefined();
-      expect(severity(cell("https://example.com/long"), "word-break", client)).toBe("warning");
+      expect(severity(cell("https://example.com/a/link/too/long/for/its/line"), "word-break", client)).toBe("warning");
     }
   });
 });

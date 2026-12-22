@@ -2572,13 +2572,13 @@ const CSS_SUPPORT_TABLE = {
     "outlook-macos": "supported",
     "apple-mail-macos": "supported",
     "apple-mail-ios": "supported",
-    "yahoo-mail": "supported",
+    "yahoo-mail": "unsupported",
     "yahoo-mail-android": "unsupported",
     "yahoo-mail-ios": "unsupported",
     "samsung-mail": "supported",
     "thunderbird": "supported",
     "hey-mail": "supported",
-    "protonmail": "supported",
+    "protonmail": "partial",
     "aol": "unsupported",
     "fastmail": "supported",
     "superhuman": "supported",
@@ -4970,7 +4970,7 @@ const CSS_SUPPORT_TABLE = {
     "samsung-mail": "supported",
     "thunderbird": "supported",
     "hey-mail": "supported",
-    "protonmail": "unsupported",
+    "protonmail": "supported",
     "aol": "supported",
     "fastmail": "supported",
     "superhuman": "supported",
@@ -5246,7 +5246,7 @@ const CSS_SUPPORT_TABLE = {
     "samsung-mail": "supported",
     "thunderbird": "supported",
     "hey-mail": "supported",
-    "protonmail": "supported",
+    "protonmail": "partial",
     "aol": "supported",
     "fastmail": "supported",
     "superhuman": "supported",
@@ -5844,7 +5844,7 @@ const CSS_SUPPORT_TABLE = {
     "samsung-mail": "supported",
     "thunderbird": "supported",
     "hey-mail": "supported",
-    "protonmail": "supported",
+    "protonmail": "partial",
     "aol": "unsupported",
     "fastmail": "supported",
     "superhuman": "supported",
@@ -7391,7 +7391,8 @@ export const CSS_SUPPORT_NOTES: Record<
   "box-shadow": {
     "gmail-android": ["Partial. Only supported with non Google accounts."],
     "gmail-ios": ["Partial. Only supported with non Google accounts."],
-    "yahoo-mail": ["Observed 2026-10-14 (Emailens real-device probe, Yahoo Mail (Chrome)): A box-shadow on a table cell rendered with its offset and colour."],
+    "yahoo-mail": ["Observed 2026-11-09 (Emailens fidelity bench, Yahoo Mail web (Chrome), delivered DOM, our own seed inbox): Removed from the delivered email: 0 of 6 inline box-shadows kept, in 4 emails."],
+    "protonmail": ["Observed 2026-11-09 (Emailens fidelity bench, Proton Mail web (Chrome), delivered DOM, our own seed inbox): Partial. Removed from an inline style that also holds other properties (0 of 6 kept). A style made only of it is left as written."],
   },
   "calc": {
     "gmail-android": ["Partial. Not supported with non Google accounts."],
@@ -7809,6 +7810,7 @@ export const CSS_SUPPORT_NOTES: Record<
     "outlook-macos": ["Observed 2026-10-14 (Emailens real-device probe, Outlook 2019 for Mac (legacy app)): The multi-value shorthand `text-decoration: underline wavy #d33` was dropped whole: no line at all. A single line value works; style and colour need -webkit-text-decoration."],
     "apple-mail-macos": ["Observed 2026-10-14 (Emailens real-device probe, Apple Mail (macOS)): The multi-value shorthand `text-decoration: underline wavy #d33` was dropped whole: no line at all. A single line value works; style and colour need -webkit-text-decoration."],
     "apple-mail-ios": ["Observed 2026-10-14 (Emailens real-device probe, Apple Mail (iPhone 13)): The multi-value shorthand `text-decoration: underline wavy #d33` was dropped whole: no line at all. A single line value works; style and colour need -webkit-text-decoration."],
+    "protonmail": ["Observed 2026-11-09 (Emailens fidelity bench, Proton Mail web (Chrome), delivered DOM, our own seed inbox): Kept in 552 of 552 inline declarations, across 75 emails."],
   },
   "text-decoration-color": {
     "gmail-android": ["Partial. Not supported with non Google accounts."],
@@ -7855,6 +7857,7 @@ export const CSS_SUPPORT_NOTES: Record<
     "outlook-android": ["Observed 2026-11-08 (Emailens probe sheets 20-22, the Outlook Android app, our own seed inbox): A green text-shadow drew behind the text."],
     "yahoo-mail": ["Observed 2026-11-08 (Emailens probe sheets 20-22, Yahoo Mail web (Chrome), our own seed inbox): A green text-shadow did not draw; the text rendered plain."],
     "yahoo-mail-android": ["Observed 2026-11-08 (Emailens probe sheets 20-22, the Yahoo Mail Android app, our own seed inbox): A green text-shadow did not draw; the text rendered plain."],
+    "protonmail": ["Observed 2026-11-09 (Emailens fidelity bench, Proton Mail web (Chrome), delivered DOM, our own seed inbox): Partial. Removed from an inline style that also holds other properties (0 of 6 kept). A style made only of it is left as written."],
   },
   "text-transform": {
     "outlook-windows-legacy": ["Partial. `lowercase` value is not supported."],
@@ -7915,7 +7918,7 @@ export const CSS_SUPPORT_NOTES: Record<
     "yahoo-mail": ["Observed 2026-11-08 (Emailens probe sheets 20-22, Yahoo Mail web (Chrome), our own seed inbox): An element at `visibility:hidden` stayed visible. Use `display:none` (or remove the element) to hide it."],
     "yahoo-mail-android": ["Observed 2026-11-08 (Emailens probe sheets 20-22, the Yahoo Mail Android app, our own seed inbox): An element at `visibility:hidden` stayed visible. Use `display:none` (or remove the element) to hide it."],
     "yahoo-mail-ios": ["Buggy. `visibility:collapse` applied to a `<tr>` only hides content and does not \"remove\" it from layout."],
-    "protonmail": ["Buggy. `visibility:collapse` applied to a `<tr>` only hides content and does not \"remove\" it from layout."],
+    "protonmail": ["Observed 2026-11-09 (Emailens fidelity bench, Proton Mail web (Chrome), delivered DOM, our own seed inbox): Partial. Removed from an inline style that also holds other properties (0 of 22 kept). Use `display:none` to hide an element."],
   },
   "white-space": {
     "gmail-android": ["Partial. Not supported with non Google accounts.","Partial. `pre` value is not supported."],
@@ -8615,6 +8618,7 @@ export const GRACEFUL_FEATURES: ReadonlySet<string> = new Set<FeatureKey>([
   "color-scheme",
   ":hover",
   "transition",
+  "cursor",
 ]);
 
 /** CSS properties that Outlook Word engine ignores */

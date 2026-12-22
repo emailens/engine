@@ -29,12 +29,14 @@ describe("Gmail webmail follows caniemail again", () => {
   });
 });
 
-describe("Yahoo Mail webmail draws box-shadow", () => {
-  test("kept on yahoo-mail, still stripped on the apps", () => {
+describe("Yahoo Mail drops box-shadow", () => {
+  // The 2026-10-14 run that drew one was not real webmail; our own Yahoo inbox
+  // removed 6 of 6 (fidelity bench 2026-11-09).
+  test("on the web as in the apps", () => {
     const html = `<div id="t" style="box-shadow:6px 6px 0 #d33"></div>`;
-    expect(tag(run("yahoo-mail", html), 'id="t"')).toContain("box-shadow");
+    expect(tag(run("yahoo-mail", html), 'id="t"')).not.toContain("box-shadow");
     expect(tag(run("yahoo-mail-ios", html), 'id="t"')).not.toContain("box-shadow");
-    expect(CSS_SUPPORT["box-shadow"]["yahoo-mail"]).toBe("supported");
+    expect(CSS_SUPPORT["box-shadow"]["yahoo-mail"]).toBe("unsupported");
   });
 });
 

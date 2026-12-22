@@ -40,7 +40,7 @@ const WORD_BREAK_HTML = `<html><body>
 </body></html>`;
 
 const OVERFLOW_WRAP_HTML = `<html><body>
-  <p style="overflow-wrap: break-word;">Content with overflow-wrap</p>
+  <p style="overflow-wrap: break-word;">https://example.com/a/link/too/long/for/its/line</p>
 </body></html>`;
 
 const TEXT_OVERFLOW_HTML = `<html><body>

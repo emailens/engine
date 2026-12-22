@@ -24,6 +24,63 @@ const noImage: Check = ($, el, style) =>
 
 const noText: Check = ($, el) => $(el).text().trim() === "";
 
+type SheetRule = { selector: string; body: string };
+const sheets = new WeakMap<CheerioAPI, SheetRule[]>();
+
+/** Does a <style> rule that matches this element set something `decl` names? */
+function sheetSets($: CheerioAPI, el: AnyNode, decl: RegExp): boolean {
+  let rules = sheets.get($);
+  if (!rules) {
+    const css = $("style").toArray().map((sheet) => $(sheet).text()).join("\n");
+    rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selector: m[1].trim(), body: m[2] }));
+    sheets.set($, rules);
+  }
+  return rules.some(({ selector, body }) => {
+    if (!decl.test(body)) return false;
+    try {
+      return $(el).is(selector);
+    } catch {
+      return true; // a selector we cannot read may be this element's
+    }
+  });
+}
+
+const SIZE = /(?:^|[;\s])(?:(?:max-|min-)?(?:width|height))\s*:\s*(?!auto|none)/i;
+const EDGE = /(?:^|[;\s])(?:padding|border)(?:-(?:top|right|bottom|left))?(?:-width)?\s*:\s*(?!0(?:px)?\s*(?:;|$)|none)/i;
+
+/** box-sizing only moves a box that has both a set size and padding or a border. */
+const noSizedEdge: Check = ($, el, style) => {
+  const sized = SIZE.test(style) || $(el).attr("width") !== undefined || sheetSets($, el, SIZE);
+  return !sized || !(EDGE.test(style) || sheetSets($, el, EDGE));
+};
+
+const FONT_SIZE = /font-size\s*:\s*(\d+(?:\.\d+)?)px/gi;
+
+/**
+ * `break-word` acts only on a word wider than its line. 240px is a phone's
+ * text column with room to spare; 0.6em is a wide average letter.
+ */
+const noLongWord: Check = ($, el, style, value) => {
+  if (!value.startsWith("break-word")) return noText($, el, style, value);
+  if (sheetSets($, el, /font(?:-size)?\s*:/i)) return false;
+  const sizes = [...$.html(el).matchAll(FONT_SIZE)].map((m) => Number(m[1]));
+  const longest = Math.max(...$(el).text().split(/\s+/).map((word) => word.length));
+  return longest * 0.6 * Math.max(16, ...sizes) <= 240;
+};
+
+/**
+ * Yahoo rewrites height to min-height. The height attribute it keeps holds the
+ * size, and so does min-height on an empty box; a table cell has no min-height.
+ * Real Yahoo drew 167 of 171 such elements at real Gmail's size, and the four
+ * it did not had no attribute (fidelity bench 2026-11-09).
+ */
+const heightHeld: Check = ($, el, _style, value) => {
+  const tag = el.type === "tag" ? el.name : "";
+  if (tag === "img" && /^[01](?:px)?$/.test(value)) return true;
+  if (parseFloat($(el).attr("height") ?? "") === parseFloat(value)) return true;
+  return !/^(?:img|table|tr|td|th)$/.test(tag) && noText($, el, "", "") && !$(el).find("img, table").length;
+};
+
 const CHECKS: Record<string, Check> = {
   // Klaviyo and BEE write position, repeat and size on a wrapper that has only
   // a colour. Real Outlook Classic drew that colour edge to edge (g2, fidelity
@@ -33,16 +90,50 @@ const CHECKS: Record<string, Check> = {
   "background-size": noImage,
   "background-origin": noImage,
   // MJML writes word-break on every cell, a picture's included.
-  "word-break": noText,
+  "word-break": noLongWord,
+  "overflow-wrap": noLongWord,
+  "word-wrap": noLongWord,
+  "box-sizing": noSizedEdge,
   // CSS ignores border-spacing on collapsed borders, and cellspacing="0" is
   // the attribute form of a zero.
   "border-spacing": ($, el, style, value) =>
     bare(getStyleValue(style, "border-collapse")) === "collapse" ||
     (value.split(/\s+/).every((v) => ZERO.test(v)) && $(el).attr("cellspacing")?.trim() === "0"),
-  // Yahoo turns height into min-height; an open pixel is 1x1 either way (20 of
-  // 20 on real Yahoo web, fidelity bench 2026-11-09).
-  height: (_$, el, _style, value) => el.type === "tag" && el.name === "img" && /^[01](?:px)?$/.test(value),
+  height: heightHeld,
 };
+
+/** Yahoo web's own stack is "Helvetica Neue", Helvetica, Arial, sans-serif. */
+const YAHOO_FONT = /^(?:helvetica neue|helvetica|arial|sans-serif)$/;
+/** Fonts a reader may have: a stack that names one first is drawn in it. */
+const INSTALLED = new RegExp(
+  "^(?:-apple-system|blinkmacsystemfont|system-ui|ui-.*|segoe ui.*|sf .*|roboto.*|calibri|cambria|candara|constantia|corbel|" +
+    "georgia|times.*|courier.*|consolas|menlo|monaco|verdana|tahoma|geneva|trebuchet.*|lucida.*|impact|arial .+|helvetica .+|" +
+    "palatino.*|book antiqua|garamond|baskerville|didot|futura|optima|avenir.*|gill sans.*|century gothic|franklin gothic.*|" +
+    "comic sans ms|brush script.*|copperplate.*|serif|monospace|cursive|fantasy)$",
+);
+
+/** Is this stack drawn in the font Yahoo puts there anyway? */
+function drawsAsYahoo(stack: string): boolean {
+  const names = stack.split(",").map((name) => bare(name).replace(/["']/g, "").trim());
+  const first = names.find((name) => YAHOO_FONT.test(name) || INSTALLED.test(name));
+  return first !== undefined && YAHOO_FONT.test(first);
+}
+
+/**
+ * Yahoo web drops an inline stack that quotes a name. No web font loads there,
+ * so a stack that falls to Arial or Helvetica looks the same without it: 49 of
+ * 49 'Open Sans', 23 of 23 'Nunito' (fidelity bench 2026-11-09). Once dropped,
+ * the text inherits, so the nearest stack above has to agree.
+ */
+export function yahooFontSame($: CheerioAPI, el: AnyNode): boolean {
+  const own = getStyleValue($(el).attr("style") ?? "", "font-family") ?? "";
+  if (!drawsAsYahoo(own)) return false;
+  for (const parent of $(el).parents("[style]").toArray()) {
+    const above = getStyleValue($(parent).attr("style") ?? "", "font-family");
+    if (above && !/["']/.test(above)) return drawsAsYahoo(above);
+  }
+  return true;
+}
 
 export function losesNothing($: CheerioAPI, el: AnyNode, style: string, prop: string): boolean {
   return CHECKS[prop]?.($, el, style, bare(getStyleValue(style, prop))) ?? false;

@@ -449,7 +449,10 @@ function maxWidthCovered($: CheerioAPI, el: AnyNode, style: string): boolean {
 
 /** A hybrid column's floor: Word ignores min-width, a ghost cell at least as wide holds it. */
 function minWidthCovered($: CheerioAPI, el: AnyNode, style: string): boolean {
-  const want = pxLength(/min-width\s*:\s*([^;]+)/i.exec(style)?.[1] ?? "");
+  const value = /min-width\s*:\s*([^;]+)/i.exec(style)?.[1] ?? "";
+  // Word reads width:100%, so min-width:100% beside it adds nothing.
+  if (/^100%/.test(value.trim())) return fullWidth($, el);
+  const want = pxLength(value);
   if (want === null) return false;
   const own = pxLength($(el).attr("width") ?? "");
   if (own !== null && own >= want) return true;
@@ -711,14 +714,17 @@ function rendersNothing($: CheerioAPI, el: AnyNode): boolean {
     .every((img) => Number($(img).attr("width") || Infinity) <= 1);
 }
 
+/** `width:100%` itself, not max-width or min-width. */
+const FULL_WIDTH = /(?:^|[;\s])width\s*:\s*100%/i;
+
 function fullWidth($: CheerioAPI, el: AnyNode): boolean {
   const width = ($(el).attr("width") ?? "").trim();
   const style = $(el).attr("style") ?? "";
-  if (width === "100%" || /width\s*:\s*100%/i.test(style)) return true;
+  if (width === "100%" || FULL_WIDTH.test(style)) return true;
   if (tagName(el) !== "td" && tagName(el) !== "th") return false;
   return $(el).parents("table").toArray().some((table) => {
     const tableWidth = ($(table).attr("width") ?? "").trim();
-    return tableWidth === "100%" || /width\s*:\s*100%/i.test($(table).attr("style") ?? "");
+    return tableWidth === "100%" || FULL_WIDTH.test($(table).attr("style") ?? "");
   });
 }
 

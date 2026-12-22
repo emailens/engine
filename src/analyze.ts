@@ -28,7 +28,7 @@ import { MAX_HTML_SIZE, MAX_WARNING_LOCATIONS } from "./constants";
 import { loadHtml, unwrapJsxRawHtml, type AnalysisOptions } from "./parse-html";
 import { resolveMsoBranch } from "./vml-render";
 import { applyIntent, SQUARE_CORNERS } from "./intent-score";
-import { losesNothing } from "./nothing-lost";
+import { losesNothing, yahooFontSame } from "./nothing-lost";
 
 /** The one client that reads conditional comments. */
 const WORD_ENGINE_CLIENT = "outlook-windows-legacy";
@@ -129,6 +129,8 @@ const HTML_ELEMENT_SEVERITY: Partial<Record<HtmlElementFeature, "error" | "warni
   "<object>": "warning",
   "<base>": "warning",
 };
+
+const FONT_HOST = /^(?:https?:)?\/\/(?:fonts\.googleapis\.com|fonts\.bunny\.net|use\.typekit\.net|p\.typekit\.net|fast\.fonts\.net|api\.fontshare\.com)\//i;
 
 /** Custom messages for HTML elements. Falls back to generic message. */
 const HTML_ELEMENT_MESSAGES: Partial<Record<HtmlElementFeature, (clientName: string) => string>> = {
@@ -313,7 +315,10 @@ export function analyzeEmailFromDom(
     // so "this fires on every email and no edit clears it" is recorded in one
     // list rather than split across two severity mechanisms.
     const graceful = GRACEFUL_FEATURES.has(feature);
-    const baseSeverity = graceful ? "info" : HTML_ELEMENT_SEVERITY[feature] || "warning";
+    // A <link> that only loads fonts loses a typeface, as @import does; any
+    // other stylesheet loses the layout.
+    const fontsOnly = feature === "<link>" && matches.toArray().every((m) => FONT_HOST.test($(m).attr("href") ?? ""));
+    const baseSeverity = graceful ? "info" : fontsOnly ? "warning" : HTML_ELEMENT_SEVERITY[feature] || "warning";
     const found = matches
       .toArray()
       .map((m) => locOfElement(m))
@@ -334,7 +339,9 @@ export function analyzeEmailFromDom(
         // a test enforces that. A generic "ignores <body>" would be the wrong
         // sentence at the one severity where the advice is all there is.
         const msgFn = HTML_ELEMENT_MESSAGES[feature];
-        const message = msgFn
+        const message = fontsOnly
+          ? `${client.name} does not load web fonts from a <link>, so text shows in the next font of its font-family.`
+          : msgFn
           ? msgFn(client.name)
           : `${client.name} does not support ${feature}.`;
         const sug = getSuggestion(feature, client.id, framework);
@@ -790,7 +797,8 @@ export function analyzeEmailFromDom(
   const quotedFonts = $("[style]")
     .toArray()
     .filter((el) =>
-      getStyleValues($(el).attr("style") || "", "font-family").some((v) => /['"]/.test(v)),
+      getStyleValues($(el).attr("style") || "", "font-family").some((v) => /['"]/.test(v)) &&
+      !yahooFontSame($, el),
     );
   if (quotedFonts.length) {
     const found = quotedFonts
@@ -1187,6 +1195,12 @@ const RESET_VALUES: Record<string, readonly string[]> = {
   "white-space": ["normal"],
 };
 
+/** A value the client sets on every element itself, so asking for it loses nothing. */
+const FORCED_VALUES: Record<string, Record<string, string>> = {
+  // caniemail: "All tables are forced to `table-layout:fixed`."
+  "table-layout": { "outlook-macos": "fixed" },
+};
+
 // Not a name-prefix rule: `border` does not reset `border-radius`.
 // ponytail: only the pair seen in the wild (React Email's <Link>); add pairs as they turn up.
 const SHORTHAND_OF: Record<string, string> = {
@@ -1261,6 +1275,8 @@ function checkPropertySupport(
     if (support === "unsupported") {
       const live = withoutResets(prop, effectiveOccurrences, clientValues);
       if (!live) continue;
+      const forced = FORCED_VALUES[prop]?.[client.id];
+      if (forced && clientValues?.length && clientValues.every((v) => v.replace(/!\s*important/i, "").trim().toLowerCase() === forced)) continue;
       const sug = getSuggestion(prop, client.id, framework);
       const fix = getCodeFix(prop, client.id, framework);
       // Ignored, not broken: say so, and do not spend a warning on it.
