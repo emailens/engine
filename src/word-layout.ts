@@ -20,7 +20,8 @@
  * also match elements where the property is honoured; each element where it is
  * not gets an inline override instead.
  */
-import { backgroundShorthandColor, parseColor } from "./color-utils";
+import { backgroundShorthandColor, contrastRatio, parseColor, relativeLuminance } from "./color-utils";
+import { visibleTextNodes } from "./dom-text";
 import type { CheerioAPI } from "cheerio";
 import type { AnyNode, Element, Text } from "domhandler";
 import { parseInlineStyle, serializeStyle } from "./style-utils";
@@ -354,21 +355,58 @@ function markHiddenCells(html: string): string {
  * brightness (61). Read the ancestors' bands when an email needs it.
  */
 const WORD_DARK = 60;
+function onDarkBand(props: Map<string, string>): boolean {
+  const bg = parseColor(props.get("background-color") ?? backgroundShorthandColor(props.get("background")) ?? "");
+  return !!bg && bg.a === 1 && 0.3 * bg.r + 0.59 * bg.g + 0.11 * bg.b < WORD_DARK;
+}
 function wordAutoColor(html: string): string {
   return html.replace(/(\sstyle\s*=\s*)(?:"([^"]*)"|'([^']*)')/gi, (attr, lead: string, dq?: string, sq?: string) => {
     const style = dq ?? sq ?? "";
     const props = parseInlineStyle(style);
     if (props.get("color")?.toLowerCase() !== "transparent") return attr;
-    const bg = parseColor(props.get("background-color") ?? backgroundShorthandColor(props.get("background")) ?? "");
-    if (!bg || bg.a < 1 || 0.3 * bg.r + 0.59 * bg.g + 0.11 * bg.b >= WORD_DARK) return attr;
+    if (!onDarkBand(props)) return attr;
     const quote = dq === undefined ? "'" : '"';
     return `${lead}${quote}${style.replace(/;?\s*$/, "")};color:#ffffff${quote}`;
   });
 }
 
+/**
+ * An inline `color:#fff!important`, with no space before the `!`, is no colour
+ * to Word: a launch email's white suns came out black on two real captures
+ * (2026-12-24), and so did OneSignal's `color:#FFFFFF!important` button label
+ * (2026-10-31). Uneed's `#FFF !important` buttons kept theirs (2026-11-04).
+ * ponytail: hex text colour only, the one shape measured; widen it when a
+ * capture shows another property or notation doing the same.
+ */
+const GLUED_COLOR = /((?:^|;)\s*color\s*:\s*)(#[0-9a-f]{3,8})!\s*important/i;
+function dropGluedColors(html: string): string {
+  return html.replace(/(\sstyle\s*=\s*)("[^"]*"|'[^']*')/gi, (attr, lead: string, quoted: string) => {
+    const style = quoted.slice(1, -1);
+    return GLUED_COLOR.test(style) ? `${lead}${quoted[0]}${style.replace(GLUED_COLOR, "$1transparent")}${quoted[0]}` : attr;
+  });
+}
+
+/** Text that loses its colour to `dropGluedColors` and reads differently for it. */
+export function findGluedColors($: CheerioAPI): { el: Element; color: string }[] {
+  const found = new Map<Element, string>();
+  for (const node of visibleTextNodes($)) {
+    if (!node.data.trim() || $(node).parents("[style]").toArray().some((el) => HIDDEN.test($(el).attr("style") ?? ""))) continue;
+    const el = $(node).closest("[style*=color i], [color], a").get(0) as Element | undefined;
+    const style = (el && $(el).attr("style")) ?? "";
+    const color = GLUED_COLOR.exec(style)?.[2];
+    const rgb = color && parseColor(color);
+    if (!el || !rgb) continue;
+    // Word's own colour is black, or white on a dark band: a near match loses nothing.
+    const light = relativeLuminance(rgb.r, rgb.g, rgb.b);
+    if (contrastRatio(light, onDarkBand(parseInlineStyle(style)) ? 1 : 0) >= 1.5) found.set(el, color);
+  }
+  return [...found].map(([el, color]) => ({ el, color }));
+}
+const HIDDEN = /display\s*:\s*none|mso-hide\s*:\s*all/i;
+
 /** Everything done to the source string for Word, before the downlevel and strip passes. */
 export function prepareWordSource(html: string): string {
-  return markUnparsedInlines(wordSubstitutes(markHiddenCells(dropWordUnknownColors(wordAutoColor(html)))));
+  return markUnparsedInlines(wordSubstitutes(markHiddenCells(dropWordUnknownColors(wordAutoColor(dropGluedColors(html))))));
 }
 
 const UNPARSED_MARK = "data-word-unparsed";

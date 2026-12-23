@@ -27,26 +27,28 @@ const noText: Check = ($, el) => $(el).text().trim() === "";
 type SheetRule = { selector: string; body: string };
 const sheets = new WeakMap<CheerioAPI, SheetRule[]>();
 
-/** Does a <style> rule that matches this element set something `decl` names? */
-function sheetSets($: CheerioAPI, el: AnyNode, decl: RegExp): boolean {
+/** The bodies of the <style> rules that match this element and set something `decl` names. */
+function sheetBodies($: CheerioAPI, el: AnyNode, decl: RegExp): string[] {
   let rules = sheets.get($);
   if (!rules) {
     const css = $("style").toArray().map((sheet) => $(sheet).text()).join("\n");
     rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selector: m[1].trim(), body: m[2] }));
     sheets.set($, rules);
   }
-  return rules.some(({ selector, body }) => {
+  return rules.filter(({ selector, body }) => {
     if (!decl.test(body)) return false;
     try {
       return $(el).is(selector);
     } catch {
       return true; // a selector we cannot read may be this element's
     }
-  });
+  }).map(({ body }) => body);
 }
 
-const SIZE = /(?:^|[;\s])(?:(?:max-|min-)?(?:width|height))\s*:\s*(?!auto|none)/i;
-const EDGE = /(?:^|[;\s])(?:padding|border)(?:-(?:top|right|bottom|left))?(?:-width)?\s*:\s*(?!0(?:px)?\s*(?:;|$)|none)/i;
+const sheetSets = ($: CheerioAPI, el: AnyNode, decl: RegExp) => sheetBodies($, el, decl).length > 0;
+
+const SIZE = /(?:^|[;\s])(?:(?:max-|min-)?(?:width|height))\s*:(?!\s*(?:auto|none))/i;
+const EDGE = /(?:^|[;\s])(?:padding|border)(?:-(?:top|right|bottom|left))?(?:-width)?\s*:(?!\s*(?:0(?:px)?\s*(?:!\s*important\s*)?(?:;|$)|none))/i;
 
 /** box-sizing only moves a box that has both a set size and padding or a border. */
 const noSizedEdge: Check = ($, el, style) => {
@@ -55,15 +57,18 @@ const noSizedEdge: Check = ($, el, style) => {
 };
 
 const FONT_SIZE = /font-size\s*:\s*(\d+(?:\.\d+)?)px/gi;
+/** A size FONT_SIZE cannot measure: the shorthand, or a unit other than px. */
+const UNREAD_SIZE = /font\s*:|font-size\s*:(?!\s*(?:[\d.]+px|inherit))/i;
 
 /**
- * `break-word` acts only on a word wider than its line. 240px is a phone's
+ * `break-word` and `anywhere` act only on a word wider than its line. 240px is a phone's
  * text column with room to spare; 0.6em is a wide average letter.
  */
 const noLongWord: Check = ($, el, style, value) => {
-  if (!value.startsWith("break-word")) return noText($, el, style, value);
-  if (sheetSets($, el, /font(?:-size)?\s*:/i)) return false;
-  const sizes = [...$.html(el).matchAll(FONT_SIZE)].map((m) => Number(m[1]));
+  if (!/^(?:break-word|anywhere)/.test(value)) return noText($, el, style, value);
+  const sheet = sheetBodies($, el, /font(?:-size)?\s*:/i).join(";");
+  if (UNREAD_SIZE.test(sheet)) return false;
+  const sizes = [...`${sheet}${$.html(el)}`.matchAll(FONT_SIZE)].map((m) => Number(m[1]));
   const longest = Math.max(...$(el).text().split(/\s+/).map((word) => word.length));
   return longest * 0.6 * Math.max(16, ...sizes) <= 240;
 };
@@ -83,7 +88,7 @@ const heightHeld: Check = ($, el, _style, value) => {
   return !/^(?:table|tr|td|th)$/.test(tag) && $(el).text().trim() === "" && !$(el).find("img, table").length;
 };
 
-const HEIGHT = /(?:^|[;\s])(?:max-)?height\s*:\s*(?!auto|none)/i;
+const HEIGHT = /(?:^|[;\s])(?:max-)?height\s*:(?!\s*(?:auto|none))/i;
 const ONE_LINE = /white-space\s*:\s*nowrap/i;
 
 /** A box as tall as its content has nothing to clip. */
@@ -109,6 +114,9 @@ const CHECKS: Record<string, Check> = {
   "border-spacing": ($, el, style, value) =>
     bare(getStyleValue(style, "border-collapse")) === "collapse" ||
     (value.split(/\s+/).every((v) => ZERO.test(v)) && $(el).attr("cellspacing")?.trim() === "0"),
+  // React Email writes the longhand beside a text-decoration that says the same.
+  "text-decoration-line": (_$, _el, style, value) =>
+    bare(getStyleValue(style, "text-decoration")).split(/\s+/).includes(value),
   height: heightHeld,
   overflow: noClip,
 };

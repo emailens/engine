@@ -29,6 +29,7 @@ import { MAX_HTML_SIZE, MAX_WARNING_LOCATIONS } from "./constants";
 import { loadHtml, unwrapJsxRawHtml, type AnalysisOptions } from "./parse-html";
 import { resolveMsoBranch } from "./vml-render";
 import { applyIntent, SQUARE_CORNERS } from "./intent-score";
+import { findGluedColors } from "./word-layout";
 import { losesNothing, reached, ruleLosesNothing, yahooFontSame } from "./nothing-lost";
 
 /** The one client that reads conditional comments. */
@@ -863,6 +864,31 @@ export function analyzeEmailFromDom(
           : {}),
       });
     }
+  }
+
+  // 10. A text colour Outlook Classic cannot read (see GLUED_COLOR in
+  // word-layout.ts). Minifiers write it, and no other client minds.
+  const glued = findGluedColors($);
+  if (glued.length) {
+    const [{ el, color }] = glued;
+    const found = glued
+      .map((g) => locOfElement(g.el))
+      .filter((l): l is SourceLocation => l !== undefined);
+    addWarning({
+      severity: "warning",
+      client: WORD_ENGINE_CLIENT,
+      property: "color",
+      selector: describeSelector(el),
+      message: `Outlook Classic ignores color:${color}!important because there is no space before !important: the text turns black.`,
+      suggestion: `Write color:${color} !important, with a space, or drop the !important.`,
+      fixType: "css",
+      ...(found.length
+        ? occurrenceFields({
+            locs: found.slice(0, MAX_WARNING_LOCATIONS),
+            truncated: found.length > MAX_WARNING_LOCATIONS,
+          })
+        : {}),
+    });
   }
 
   // Sort: errors first, then warnings, then info

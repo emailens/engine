@@ -133,3 +133,62 @@ test("Yahoo web drops a quoted stack above too, so the one above that decides", 
   expect(same("Arial")).toBe(true);
   expect(same("Georgia")).toBe(false);
 });
+
+// Shapes from a launch email whose design real Gmail, Outlook and Apple Mail
+// all kept while Yahoo's score sat 12 points down (2026-12-24).
+describe("declarations a second look clears", () => {
+  test("a white body: the clients' own canvas is white", () => {
+    for (const white of ["#fff", "#FFFFFF", "white", "rgb(255, 255, 255)"]) {
+      const html = page("<p>Hi</p>", "", ` style="background-color: ${white}"`);
+      expect(severity(html, "body-background", "gmail-web"), white).toBeUndefined();
+    }
+    expect(severity(page("<p>Hi</p>", "", ` style="background-color:#fffffe"`), "body-background", "gmail-web")).toBe("warning");
+    const image = page("<p>Hi</p>", "", ` style="background:#fff url(https://example.com/a.png)"`);
+    expect(severity(image, "body-background", "gmail-web")).toBe("warning");
+  });
+
+  test("overflow-wrap:anywhere acts on long words only, like break-word", () => {
+    const link = (text: string) => page(`<a href="https://example.com" style="overflow-wrap:anywhere">${text}</a>`);
+    expect(severity(link("homepage"), "overflow-wrap", "yahoo-mail")).toBeUndefined();
+    expect(severity(link("https://example.com/a/link/too/long/for/its/line"), "overflow-wrap", "yahoo-mail")).toBe("warning");
+  });
+
+  test("a font size from the sheet is measured, not feared", () => {
+    const link = (css: string, text = "homepage") =>
+      severity(page(`<a href="https://example.com" style="overflow-wrap:anywhere">${text}</a>`, `<style>a{${css}}</style>`), "overflow-wrap", "yahoo-mail");
+    expect(link("font-size: 16px !important")).toBeUndefined();
+    expect(link("font-size: inherit!important")).toBeUndefined();
+    expect(link("font-size: 60px")).toBe("warning");
+    expect(link("font-size: 4em")).toBe("warning");
+    expect(link("font: 700 60px Arial")).toBe("warning");
+  });
+
+  test("a height or width of auto, written with a space, sizes nothing", () => {
+    const box = (size: string) => page(`<div style="box-sizing:border-box;padding:20px;width:${size}">Hi</div>`);
+    expect(severity(box(" auto"), "box-sizing", "yahoo-mail")).toBeUndefined();
+    expect(severity(box(" 300px"), "box-sizing", "yahoo-mail")).toBe("warning");
+    const clip = (height: string) => page(`<div style="overflow:hidden;height:${height}">Hi</div>`);
+    expect(severity(clip(" 20px"), "overflow", WORD)).toBe(severity(clip("20px"), "overflow", WORD));
+    expect(severity(clip(" auto"), "overflow", WORD)).toBe(severity(clip("auto"), "overflow", WORD));
+  });
+
+  test("box-sizing beside a padding of 0 !important", () => {
+    const box = (padding: string) =>
+      page(`<div class="c" style="box-sizing:border-box;max-width:600px">Hi</div>`, `<style>.c{padding:${padding}}</style>`);
+    expect(severity(box("0 !important"), "box-sizing", "yahoo-mail")).toBeUndefined();
+    expect(severity(box("0!important"), "box-sizing", "yahoo-mail")).toBeUndefined();
+    expect(severity(box(" 0"), "box-sizing", "yahoo-mail")).toBeUndefined();
+    expect(severity(box(" 20px"), "box-sizing", "yahoo-mail")).toBe("warning");
+    expect(severity(box("20px !important"), "box-sizing", "yahoo-mail")).toBe("warning");
+    expect(severity(box("0 20px"), "box-sizing", "yahoo-mail")).toBe("warning");
+  });
+
+  test("text-decoration-line repeated by text-decoration", () => {
+    const link = (style: string) => severity(page(`<a href="https://example.com" style="${style}">Hi</a>`), "text-decoration-line", WORD);
+    expect(link("text-decoration-line:none;text-decoration:none")).toBeUndefined();
+    expect(link("text-decoration-line:underline;text-decoration:underline solid")).toBeUndefined();
+    expect(link("text-decoration:none;text-decoration-line:none")).toBeUndefined();
+    expect(link("text-decoration-line:none")).toBe("warning");
+    expect(link("text-decoration:underline;text-decoration-line:none")).toBe("warning");
+  });
+});

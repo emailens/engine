@@ -1,6 +1,7 @@
 import type { CheerioAPI } from "cheerio";
 import * as csstree from "css-tree";
 import type { AnyNode } from "domhandler";
+import { parseColor } from "./color-utils";
 import { loadHtml } from "./parse-html";
 import { getCodeFix, getStyleSurvivalNote, getSuggestion } from "./fix-snippets";
 import { CSS_SUPPORT, CSS_SUPPORT_NOTES } from "./rules/css-support";
@@ -611,6 +612,12 @@ function adjustBody($: CheerioAPI, warnings: CSSWarning[]): CSSWarning[] {
   return extra.length ? [...warnings, ...extra] : warnings;
 }
 
+/** Every client draws an email on white, so a white body is there anyway. */
+function isWhite(value: string): boolean {
+  const c = parseColor(value);
+  return !!c && c.a === 1 && c.r === 255 && c.g === 255 && c.b === 255;
+}
+
 function bodyBackgroundLost($: CheerioAPI): boolean {
   const body = $("body").first();
   const declared = backgroundsOf(body.attr("style") ?? "");
@@ -628,7 +635,7 @@ function bodyBackgroundLost($: CheerioAPI): boolean {
       declared.push(...backgroundsOf(rule.slice(at + 1)));
     }
   });
-  const values = [...new Set(declared.map(normalise).filter(Boolean))];
+  const values = [...new Set(declared.map(normalise).filter((value) => value && !isWhite(value)))];
   if (values.length === 0) return false;
   return values.some((value) => !wrapperRepeats($, value));
 }

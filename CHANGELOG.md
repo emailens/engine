@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Fixed
+
+- Outlook Classic: an inline `color:#fff!important`, with no space before the
+  `!`, is read as no colour, so white text turns black. The preview now draws
+  that and a warning gives the fix. Seen on real captures of two emails.
+- A finding is no longer charged where the reader loses nothing: a white body
+  background, `overflow-wrap: anywhere` on words that fit their line,
+  `box-sizing` beside `padding: 0` written with a space or `!important`, and
+  `text-decoration-line` that repeats the `text-decoration` before it.
+
 ## 0.19.7 - 2026-12-23
 
 ### Fixed
