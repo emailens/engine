@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.19.8 - 2026-12-24
+
 ### Fixed
 
 - Outlook Classic: an inline `color:#fff!important`, with no space before the
