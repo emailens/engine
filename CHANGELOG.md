@@ -2,8 +2,20 @@
 
 ## Unreleased
 
+## 0.19.7 - 2026-12-23
+
 ### Fixed
 
+- Yahoo Mail and Outlook on Android lay an email with no media query and no
+  viewport meta out at the screen's width. The design check drew it as a 640px
+  page shrunk to the phone.
+- Web fonts: each client's preview drops `<link>`, `@import` and `@font-face`
+  where the support data calls them unsupported, so it falls back to the font
+  the real client draws.
+- Outlook Classic: `text-align: center` on a table cell centres the table in it.
+- The design check draws the iPhone at 402px, Apple Mail on it edge to edge and
+  Gmail on it with 24px margins, Outlook (Android) text at 1.047x, and Arial as
+  Roboto in Yahoo Mail (Android).
 - Six kinds of finding that cost a point for nothing are gone. All came from
   one Klaviyo sale email that rendered whole and scored 61 in Outlook Classic:
   - `body-background`, when a full-width wrapper `<div>` repeats the colour.
