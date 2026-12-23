@@ -13,6 +13,7 @@ import { parseInlineStyle, serializeStyle, splitStyleDeclarations } from "./styl
 import { backgroundShorthandColor } from "./color-utils";
 import { downlevelCSS } from "./downlevel";
 import { applyMsoHide, resolveMsoBranch, vmlToCss } from "./vml-render";
+import { hideWordHiddenText } from "./word-hidden-text";
 import { applyWordBoxModel, prepareWordSource } from "./word-layout";
 import { MAX_HTML_SIZE } from "./constants";
 import { shouldPreserveSelector, applyTargetingSimulation } from "./rules/targeting-matchers";
@@ -1683,7 +1684,10 @@ function applyTransformDom(
 
   // Word honours several properties on some elements only. After the strip
   // pass, so it sees what that pass left.
-  if (isWordEngineClient(clientId)) applyWordBoxModel($);
+  if (isWordEngineClient(clientId)) {
+    hideWordHiddenText($);
+    applyWordBoxModel($);
+  }
 
   return { clientId, html: $.html(), warnings };
 }

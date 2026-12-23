@@ -29,6 +29,7 @@ import { MAX_HTML_SIZE, MAX_WARNING_LOCATIONS } from "./constants";
 import { loadHtml, unwrapJsxRawHtml, type AnalysisOptions } from "./parse-html";
 import { resolveMsoBranch } from "./vml-render";
 import { applyIntent, SQUARE_CORNERS } from "./intent-score";
+import { findWordHiddenText } from "./word-hidden-text";
 import { findGluedColors } from "./word-layout";
 import { losesNothing, reached, ruleLosesNothing, yahooFontSame } from "./nothing-lost";
 
@@ -866,6 +867,37 @@ export function analyzeEmailFromDom(
     }
   }
 
+  // 9. Text Outlook Classic leaves out (see word-hidden-text.ts for the
+  // measurements). An error: a missing headline is content the reader never
+  // gets, and every other client draws it, so nothing else would show it.
+  const lostText = findWordHiddenText($);
+  if (lostText.length) {
+    const [first] = lostText;
+    const quote = first.text.length > 40 ? `${first.text.slice(0, 39).trimEnd()}…` : first.text;
+    const found = lostText
+      .map(({ block }) => locOfElement(block))
+      .filter((l): l is SourceLocation => l !== undefined);
+    addWarning({
+      severity: "error",
+      client: WORD_ENGINE_CLIENT,
+      property: "line-height",
+      selector: describeSelector(first.block),
+      message:
+        `Outlook Classic does not draw text whose line-height is a number below 1: “${quote}” ` +
+        `${lostText.length === 1 ? "is" : `and ${lostText.length - 1} ${lostText.length === 2 ? "other" : "others"} are`} missing there.`,
+      suggestion: first.px
+        ? `Write the line-height in px, such as line-height:${first.px}px in place of line-height:${first.lineHeight}.`
+        : `Write the line-height in px in place of line-height:${first.lineHeight}.`,
+      fixType: "css",
+      ...(found.length
+        ? occurrenceFields({
+            locs: found.slice(0, MAX_WARNING_LOCATIONS),
+            truncated: found.length > MAX_WARNING_LOCATIONS,
+          })
+        : {}),
+    });
+  }
+
   // 10. A text colour Outlook Classic cannot read (see GLUED_COLOR in
   // word-layout.ts). Minifiers write it, and no other client minds.
   const glued = findGluedColors($);
@@ -1072,9 +1104,12 @@ function withOutlookBranch(
   const branchProps = new Set(branchWarnings.map((w) => w.property));
   const twinKey = (w: CSSWarning) => `${w.property}\u0000${w.selector ?? ""}`;
   const twins = new Map(firstPassWord.map((w) => [twinKey(w), w]));
+  // One element can carry a lost-text error and a line-height note; each keeps
+  // its own positions.
+  for (const w of firstPassWord) twins.set(`${w.severity}\u0000${twinKey(w)}`, w);
   const merged = branchWarnings.map((w) => {
     const { line: _line, loc: _loc, locs: _locs, locsTruncated: _truncated, ...rest } = w;
-    const twin = twins.get(twinKey(w));
+    const twin = twins.get(`${w.severity}\u0000${twinKey(w)}`) ?? twins.get(twinKey(w));
     if (!twin) return rest;
     return {
       ...rest,
