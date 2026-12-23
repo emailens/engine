@@ -175,6 +175,12 @@ export const DEFAULT_VIEWPORT: ClientViewport = {
 /** Viewport width used for non-responsive emails on mobile (shrink-to-fit). */
 export const MOBILE_SHRINK_WIDTH = 640;
 
+// Lay every email out at the screen's width, viewport meta or not, and shrink
+// only what does not fit: 35 emails in the real apps, 2026-12-23.
+// ponytail: the iPhone apps and Samsung may do the same; no capture of a fluid
+// email without the meta says so yet.
+const LAYS_OUT_AT_SCREEN = new Set(["yahoo-mail-android", "outlook-android"]);
+
 /**
  * Clients that trigger prefers-color-scheme: dark for the email content.
  * These clients honor the email's own @media (prefers-color-scheme: dark) CSS.
@@ -1484,12 +1490,15 @@ function applyClientTargeting(html: string, clientId: string): string {
  * MOBILE_SHRINK_WIDTH (640px) and scaled down to the device width, the way iOS
  * clients (and the Outlook app) uniformly zoom the page out. The exception is
  * munge clients (Gmail Android), which reflow rather than scale , they render
- * 1:1 at the device width and the injected munge CSS does the fitting.
+ * 1:1 at the device width and the injected munge CSS does the fitting. So do
+ * the clients in LAYS_OUT_AT_SCREEN; mobileShrink then fits what is too wide.
  */
 export function getEffectiveWidth(clientId: string, html: string): number {
   const vp = CLIENT_VIEWPORTS[clientId] ?? DEFAULT_VIEWPORT;
   if (vp.isMobile && !isResponsiveEmail(html)) {
-    return isMungeClient(clientId) ? vp.width : MOBILE_SHRINK_WIDTH;
+    return isMungeClient(clientId) || LAYS_OUT_AT_SCREEN.has(clientId)
+      ? vp.width
+      : MOBILE_SHRINK_WIDTH;
   }
   return vp.width;
 }

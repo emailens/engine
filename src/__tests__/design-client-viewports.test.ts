@@ -1,3 +1,4 @@
+import * as shell from "../design/shell";
 import { describe, expect, test } from "bun:test";
 import { EMAIL_CLIENTS } from "../index";
 import {
@@ -147,4 +148,14 @@ describe("phone message views, as measured on real captures", () => {
   ])("%s leaves %spx at each side", (client, px) => {
     expect(/padding:\d+px (\d+)px/.exec(buildShellStyle(client, "light"))?.[1]).toBe(px);
   });
+});
+
+// 35 emails in the real apps, 2026-12-23: a fluid email with no media query
+// and no viewport meta fills the phone, it is not a shrunk 640px page.
+test("Yahoo and Outlook on Android lay every email out at the screen", () => {
+  const fluid = "<table width='100%'><tr><td>a</td></tr></table>";
+  expect(shell.getEffectiveWidth("yahoo-mail-android", fluid)).toBe(412);
+  expect(shell.getEffectiveWidth("outlook-android", fluid)).toBe(412);
+  expect(shell.getEffectiveWidth("gmail-ios", fluid)).toBe(640);
+  expect(shell.mobileShrink("outlook-android", 412, 600).naturalWidth).toBe(600);
 });
