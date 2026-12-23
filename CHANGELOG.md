@@ -4,6 +4,18 @@
 
 ## 0.19.7 - 2026-12-23
 
+### Added
+
+- An error for text Outlook Classic does not draw: a line-height that is a
+  number above 0 and below 1 (`line-height: 0.94` on a "30% OFF" headline)
+  leaves the paragraph out, with no gap. Measured in local Outlook on
+  2026-12-23; a stored Outlook 2019 capture is missing its text the same way.
+  The advice gives the px value. px, em and % values, `line-height: 0` and
+  text beside a picture are not reported.
+- The Outlook Classic preview follows the same rule. It used to hide a
+  paragraph with its own line-height inside such a cell, and a link or span
+  that sets the value itself; Outlook draws both.
+
 ### Fixed
 
 - Yahoo Mail and Outlook on Android lay an email with no media query and no

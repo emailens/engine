@@ -139,7 +139,7 @@ function holdsNoText($: CheerioAPI, el: Element): boolean {
 }
 
 /** Top-level rules of a stylesheet. At-rule blocks are skipped: Word ignores @media and @supports. */
-function topLevelRules(css: string): { selector: string; body: string }[] {
+export function topLevelRules(css: string): { selector: string; body: string }[] {
   const rules: { selector: string; body: string }[] = [];
   const text = css.replace(/\/\*[\s\S]*?\*\//g, "");
   let i = 0;
@@ -221,7 +221,7 @@ function ruleWinners<T>($: CheerioAPI, prop: string, read: (value: string, selec
 const IGNORED_BY_WORD = /\[|>|:first-child|:nth-child|:not\(|::?before|\.[\w-]+\.[\w-]/;
 
 /** What a <style> selector matches in Word, or nothing for a form Word ignores. */
-function matchedByWord($: CheerioAPI, selector: string): Element[] {
+export function matchedByWord($: CheerioAPI, selector: string): Element[] {
   if (!selector.trim() || IGNORED_BY_WORD.test(selector)) return [];
   try {
     return $(selector).toArray() as Element[];
