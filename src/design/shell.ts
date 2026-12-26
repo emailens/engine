@@ -1697,16 +1697,30 @@ const faceRules = (faces: [string, string][]) =>
 export const FONT_FACE_STYLE = faceRules(FONT_FACES);
 export const FONT_FACE_TAG = `<style>${FONT_FACE_STYLE}</style>`;
 
-// Segoe UI ships with Windows only: on Apple and Android a Segoe UI stack falls
-// through to its next family (run fed_dEncTZ2n: Apple Mail Mac drew Helvetica).
-// Its stand-in is left out, and the email's stacks lose it (dropSegoe), since a
-// Windows host would otherwise draw its own installed Segoe UI.
-const NO_SEGOE_FACE_TAG = `<style>${faceRules(
-  FONT_FACES.filter(([family]) => !family.startsWith("Segoe UI")),
-)}</style>`;
+// Segoe UI ships with Windows and with Outlook's phone apps (runs 3MdPFAawAWMn
+// and Iq8tWeakQBo0, 2026-12): elsewhere on Apple and Android a Segoe UI stack
+// falls through to its next family (run fed_dEncTZ2n: Apple Mail Mac drew
+// Helvetica). Its stand-in is left out, and the email's stacks lose it
+// (platformFonts), since a Windows host would otherwise draw its own.
 const hasSegoe = (clientId: string) =>
-  !/-(ios|android|macos)$/.test(clientId) && clientId !== "samsung-mail";
+  /^outlook-(ios|android)$/.test(clientId) ||
+  (!/-(ios|android|macos)$/.test(clientId) && clientId !== "samsung-mail");
 const isApple = (clientId: string) => /-(ios|macos)$/.test(clientId);
+// Apple devices have no Roboto: Outlook for Mac and Gmail for iPhone drew
+// "roboto, helvetica" in Helvetica (run 3MdPFAawAWMn). The name stays in the
+// stacks, for a Roboto the email itself loads (Apple Mail drew that one).
+const fontFaceTag = (clientId: string) => {
+  const segoe = hasSegoe(clientId);
+  const apple = isApple(clientId);
+  if (segoe && !apple) return FONT_FACE_TAG;
+  return `<style>${faceRules(
+    FONT_FACES.filter(
+      ([family]) =>
+        (segoe || !family.startsWith("Segoe UI")) &&
+        !(apple && family === "Roboto"),
+    ),
+  )}</style>`;
+};
 
 // On Apple the system font is San Francisco, which a Windows or Linux host
 // lacks: its names become one family drawn by a stand-in.
@@ -2239,7 +2253,7 @@ export function prepareIframeHtml(
     shelled,
     viewportMeta +
       colorSchemeMeta +
-      (hasSegoe(clientId) ? FONT_FACE_TAG : NO_SEGOE_FACE_TAG) +
+      fontFaceTag(clientId) +
       (isApple(clientId) ? APPLE_SYSTEM_TAG : "") +
       (clientId === "outlook-windows-legacy" ? WORD_FONT_METRICS_TAG : "") +
       (DRAWS_ARIAL_AS_ROBOTO.has(clientId) ? ANDROID_FONTS_TAG : "") +
