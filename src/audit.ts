@@ -2,7 +2,7 @@ import type { CheerioAPI } from "cheerio";
 import { analyzeDocument, generateCompatibilityScore, type CompatibilityPass } from "./analyze";
 import { analyzeSpamFromDom } from "./spam-scorer";
 import { validateLinksFromDom } from "./link-validator";
-import { checkAccessibilityFromDom, checkDarkModeContrast, checkMobileContrastFromDom, checkDarkStylesContrastFromDom } from "./accessibility-checker";
+import { checkAccessibilityFromDom, checkAppleMailDarkContrast, checkDarkModeContrast, checkMobileContrastFromDom, checkDarkStylesContrastFromDom } from "./accessibility-checker";
 import { analyzeImagesFromDom } from "./image-analyzer";
 import { extractInboxPreviewFromDom } from "./inbox-preview";
 import { checkSizeFromDom } from "./size-checker";
@@ -159,6 +159,7 @@ export function runAudit(
     dedupeByElement([
         ...checkDarkModeContrast(html, accessibility.issues),
         ...checkDarkStylesContrastFromDom($, accessibility.issues),
+        ...checkAppleMailDarkContrast(html, accessibility.issues),
       ]);
   // Same DOM, resolved against the mobile breakpoint, no re-parse needed.
   const design = skip.has("design") ? EMPTY_DESIGN : checkDesignConsistencyFromDom($);

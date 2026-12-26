@@ -3,7 +3,7 @@ import * as csstree from "css-tree";
 import type { AccessibilityIssue, AccessibilityReport } from "./types";
 import { GENERIC_LINK_TEXT, EMPTY_ACCESSIBILITY } from "./constants";
 import { fromHtml, type ParseOptions } from "./parse-html";
-import { simulateDarkMode } from "./dark-mode";
+import { declaresDark, simulateDarkMode } from "./dark-mode";
 import { locOfAttr, locOfElement, locOfFirst } from "./source-location";
 import { getStyleValue, splitStyleDeclarations, splitTopLevel } from "./style-utils";
 import { extractCssVariables, resolveCssValue } from "./css-variables";
@@ -954,6 +954,32 @@ export function checkDarkStylesContrastFromDom(
     "Dark mode",
     "This pairing comes from the email's own @media (prefers-color-scheme: dark) block. " +
       "Clients that honour it (Apple Mail, Superhuman, Thunderbird) render exactly this, so re-colour the text alongside the background.",
+  );
+}
+
+/**
+ * Text that Apple Mail leaves unreadable in an email that opts into dark mode,
+ * by not painting its pure white backgrounds (dropWhiteBackgrounds in
+ * ./dark-mode). The other dark checks apply the email's colours as written, so
+ * they see black on white where a reader sees black on black.
+ *
+ * iOS stands for both: its window is black, the Mac's nearly so.
+ */
+export function checkAppleMailDarkContrast(
+  html: string,
+  lightIssues: AccessibilityIssue[],
+): AccessibilityIssue[] {
+  if (!declaresDark(html)) return [];
+  const $dark = cheerio.load(simulateDarkMode(html, "apple-mail-ios").html);
+  const issues = checkContrast($dark, computeCascade($dark, DARK_RENDER));
+  return contrastDelta(
+    // Positions index the simulated HTML, not the source.
+    issues.map(({ loc: _loc, locs: _locs, locsTruncated: _cut, ...rest }) => rest),
+    lightIssues,
+    "low-contrast-dark",
+    "Dark mode",
+    "The email opts into dark mode, and Apple Mail then does not paint a pure white background: its own dark window shows behind the text. " +
+      "Use #fffffe, which it does paint, or recolour the text and the background inside @media (prefers-color-scheme: dark).",
   );
 }
 

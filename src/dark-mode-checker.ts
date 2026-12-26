@@ -2,7 +2,7 @@ import type { CheerioAPI } from "cheerio";
 import * as csstree from "css-tree";
 import { getClient } from "./clients";
 import { parseColor, relativeLuminance, backgroundShorthandColor } from "./color-utils";
-import { LIGHT_THRESHOLD, PREFERS_COLOR_SCHEME_CLIENTS } from "./dark-mode";
+import { declaresDark, isPureWhite, LIGHT_THRESHOLD, PREFERS_COLOR_SCHEME_CLIENTS } from "./dark-mode";
 import { parseInlineStyle } from "./style-utils";
 import { locInAttr, locOfAttr, locOfFirst } from "./source-location";
 import type { CSSWarning } from "./types";
@@ -211,6 +211,9 @@ export function checkDarkModeFromDom($: CheerioAPI, source?: string): CSSWarning
   if (darkBlock.rules === 0) return warnings;
   const coveredByImportant = matchedElements($, darkBlock.important);
   const coveredByAny = matchedElements($, darkBlock.any);
+  // Apple Mail does not paint pure white here: nothing stays white. Text left
+  // unreadable by that is checkAppleMailDarkContrast's to report.
+  const optsIn = declaresDark($.html());
   let uncovered = 0;
 
   $("[bgcolor], [style]").each((_, el) => {
@@ -235,6 +238,7 @@ export function checkDarkModeFromDom($: CheerioAPI, source?: string): CSSWarning
           ? "background-color" : "background") ?? attrLoc)
       : attrLoc;
     for (const clientId of PREFERS_COLOR_SCHEME_CLIENTS) {
+      if (optsIn && clientId.startsWith("apple-mail") && isPureWhite(color)) continue;
       warnings.push({
         severity: "warning",
         client: clientId,

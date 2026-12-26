@@ -32,7 +32,8 @@ test("a pure black background is the app's canvas: #242a2b on Mac, black on iPad
   expect(simulateDarkMode(html, "apple-mail-ios").html).toContain("background-color: #000000");
 });
 
+// Run 2h2WNv4x3LhA. Pure white is the exception: apple-mail-opt-in-white.test.ts.
 test("an email that declares dark support keeps its own colours", () => {
-  const html = `<html><head><meta name="color-scheme" content="light dark"></head><body><table><tr><td style="background-color:#ffffff;color:#000000">x</td></tr></table></body></html>`;
-  expect(simulateDarkMode(html, "apple-mail-macos").html).toContain("background-color:#ffffff");
+  const html = `<html><head><meta name="color-scheme" content="light dark"></head><body><table><tr><td style="background-color:#f4f2ec;color:#000000">x</td></tr></table></body></html>`;
+  expect(simulateDarkMode(html, "apple-mail-macos").html).toContain("background-color:#f4f2ec");
 });

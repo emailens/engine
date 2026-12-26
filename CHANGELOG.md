@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Dark mode, Apple Mail: an email that opts in with `color-scheme` keeps its
+  colours, but a pure white background is not painted on any element, so black
+  text on it disappears into the app's dark window. The preview showed it on
+  white. Seen on Mac, iPhone and iPad; `#fffffe` is painted.
+- The audit reports text left unreadable by that, with the fix, and no longer
+  says Apple Mail keeps such a background white.
+
 ## 0.19.9 - 2026-12-26
 
 ### Fixed

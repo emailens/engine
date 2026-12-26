@@ -155,14 +155,16 @@ export function simulateDarkMode(
 
     case "apple-mail-macos":
     case "apple-mail-ios":
-      // An email that declares dark support gets its own dark CSS. One with a
+      // An email that declares dark support gets its own dark CSS, less any pure
+      // white background: see dropWhiteBackgrounds. One with a
       // page colour of its own is left as it is, black text included: a
       // newsletter on #ffffe8 came back unchanged on Mac, iPhone and iPad (run
       // 3MdPFAawAWMn, 2026-12-26). The rest, like the two probe sheets, which
       // set none, is force-darkened: see appleMailColor.
       // ponytail: a prefers-color-scheme block without a color-scheme meta is
       // taken as opting out too; no capture has measured that case yet.
-      if (!DECLARES_DARK.test(html) && !html.includes("prefers-color-scheme")) {
+      if (declaresDark(html)) return { html: dropWhiteBackgrounds($, clientId), warnings };
+      if (!html.includes("prefers-color-scheme")) {
         if (hasPageColor($)) return { html: $.html(), warnings };
         applyColorInversion($, "apple-invert-lightness", clientId);
         warnings.push({
@@ -532,6 +534,32 @@ function outlookClassicColor(value: string): string | null {
 const DECLARES_DARK =
   /<meta\b(?=[^>]*\bname\s*=\s*["']?(?:color-scheme|supported-color-schemes)\b)[^>]*\bcontent\s*=\s*["'][^"']*\bdark\b|(?<!prefers-)color-scheme\s*:[^;}"']*\bdark\b/i;
 
+/** Whether the email opts into dark mode, by meta tag or CSS property. */
+export const declaresDark = (html: string): boolean => DECLARES_DARK.test(html);
+
+/** Opaque pure white, the one background Apple Mail does not paint. #fffffe it does. */
+export function isPureWhite(value: string): boolean {
+  const c = parseColor(value);
+  return !!c && c.a === 1 && c.r === 255 && c.g === 255 && c.b === 255;
+}
+
+/**
+ * Apple Mail in dark mode on an email that opts in: every colour is the
+ * email's own, but a pure white background is not painted, on the body or any
+ * other element, and the app's window shows. Black text on it goes with it.
+ * Seen on Mac, iPhone and iPad (run 2jt79j_5OUmh, 2026-12-06) and reported for
+ * a dark block's own white too (hteumeuleu/email-bugs#65).
+ *
+ * The window's colour goes on <html>, ahead of the email's styles: on the body
+ * it would beat the email's own dark rule.
+ */
+function dropWhiteBackgrounds($: cheerio.CheerioAPI, clientId: string): string {
+  applyColorInversion($, "apple-opt-in", clientId);
+  const { bg, fg } = MEASURED_CANVAS[clientId];
+  $("head").prepend(`<style>html{background-color:${bg};color:${fg}}</style>`);
+  return $.html();
+}
+
 /**
  * Apple Mail's forced dark mode is WebKit's apple-invert-lightness() colour
  * filter: in sRGB, c -> 1 - 0.8 c + k.(r, g, b) with k = (-0.030, -0.059,
@@ -597,13 +625,18 @@ function toHsl(c: { r: number; g: number; b: number }) {
   return { h: sector * 60, s: range / (1 - Math.abs(2 * l - 1)), l };
 }
 
-type InversionMode = "full" | "partial" | "android-webview" | "gmail-ios" | "yahoo-web" | "outlook-web" | "outlook-macos" | "outlook-android" | "outlook-classic" | "apple-invert-lightness";
+type InversionMode = "full" | "partial" | "android-webview" | "gmail-ios" | "yahoo-web" | "outlook-web" | "outlook-macos" | "outlook-android" | "outlook-classic" | "apple-invert-lightness" | "apple-opt-in";
+
+/** What a colour paints. Only Apple Mail's opt-in rule tells a border from a background. */
+type ColorRole = "fg" | "bg" | "border";
 
 /**
  * Invert a color value for dark mode.
  * Returns null if the color can't be parsed or shouldn't be inverted.
  */
-function invertColor(value: string, mode: InversionMode, clientId?: string, role: "fg" | "bg" = "bg"): string | null {
+function invertColor(value: string, mode: InversionMode, clientId?: string, paints: ColorRole = "bg"): string | null {
+  if (mode === "apple-opt-in") return paints === "bg" && isPureWhite(value) ? "transparent" : null;
+  const role = paints === "border" ? "bg" : paints;
   if (mode === "android-webview") return androidWebViewColor(value, role);
   if (mode === "gmail-ios") return gmailIosColor(value);
   if (mode === "yahoo-web") return yahooWebColor(value, role);
@@ -647,6 +680,9 @@ const COLOR_PROPS = new Set([
   "outline-color",
 ]);
 
+const roleOf = (prop: string): ColorRole =>
+  prop === "color" ? "fg" : prop === "background-color" ? "bg" : "border";
+
 /** Background shorthand: extract color portion */
 function extractBackgroundColor(value: string): string | null {
   // Simple heuristic: if background value starts with a color, extract it
@@ -664,7 +700,7 @@ const BORDER_SHORTHAND = /^border(-(top|right|bottom|left))?$/;
 function invertBorder(value: string, mode: InversionMode, clientId?: string): string | null {
   let changed = false;
   const next = value.replace(/#[0-9a-f]{3,8}(?![0-9a-z])|rgba?\([^)]*\)/gi, (token) => {
-    const inverted = invertColor(token, mode, clientId);
+    const inverted = invertColor(token, mode, clientId, "border");
     if (!inverted) return token;
     changed = true;
     return inverted;
@@ -689,7 +725,7 @@ function applyColorInversion(
     props.forEach((value, prop) => {
       if (keepFill && prop !== "color") return;
       if (COLOR_PROPS.has(prop)) {
-        const inverted = invertColor(value, mode, clientId, prop === "color" ? "fg" : "bg");
+        const inverted = invertColor(value, mode, clientId, roleOf(prop));
         if (inverted) {
           props.set(prop, inverted);
           changed = true;
@@ -752,7 +788,7 @@ function applyColorInversion(
               }
             }
           } else {
-            const inverted = invertColor(valueStr, mode, clientId, prop === "color" ? "fg" : "bg");
+            const inverted = invertColor(valueStr, mode, clientId, roleOf(prop));
             if (inverted) {
               node.value = csstree.parse(inverted, { context: "value" }) as csstree.Value;
               modified = true;
