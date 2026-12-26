@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+### Fixed
+
+Measured on one newsletter captured in 32 real apps on 2026-12-26, light and
+dark, and checked against eight other emails:
+
+- Dark mode, Apple Mail: an email whose body has a colour of its own (not white)
+  is left as it is. It was force-darkened.
+- Dark mode, Outlook on iPhone and iPad: the rule measured for Outlook on
+  Android, within 3/255. Every light colour was one flat grey.
+- Dark mode, Outlook on the web: the same rule on its own #292929 pane, within
+  3/255. New Outlook for Windows takes it too, unmeasured.
+- Dark mode, Gmail on iPhone and iPad: every colour flips and keeps its hue, so
+  a navy band turns near white. Pale colours within 5/255, saturated ones 24.
+- The dark-mode contrast check no longer warns about grey text on near-white,
+  which came from the old Gmail iOS model.
+- `font-variant-caps` is dropped for Yahoo on the web, Yahoo for Android and
+  Outlook Classic, which draw plain letters.
+- Gmail for Android draws no underline on a link the email leaves unstyled.
+- `design`: Outlook's phone apps draw Segoe UI; Apple devices have no Roboto
+  unless the email loads it.
+
 ## 0.19.8 - 2026-12-24
 
 ### Fixed

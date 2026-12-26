@@ -130,6 +130,9 @@ function linkRule(color: string): InlineRule {
   return { selector: 'a[href]:not([href="mailto:"])', weight: 100.5, declText: `color: ${color}`, client: true };
 }
 
+/** ponytail: any rule of the email's wins; the real rule's weight is unmeasured. */
+const NO_UNDERLINE_RULE: InlineRule = { selector: "a[href]", weight: 0, declText: "text-decoration: none", client: true };
+
 /**
  * A selector's CSS specificity as one sortable number: ids, then classes and
  * attributes, then types. Pseudo-classes and pseudo-elements never reach it:
@@ -327,6 +330,8 @@ interface ClientTransformConfig {
    * tag and class rules but not an inline colour or !important.
    */
   linkColor?: string;
+  /** The client underlines no link the email leaves unstyled. */
+  noLinkUnderline?: boolean;
   /** CSS properties stripped from inline styles */
   strippedProperties: Set<string>;
   /** How stripped properties are treated: "strip" removes them, "info" just warns */
@@ -668,6 +673,12 @@ const YAHOO_STRIPPED = new Set(["position", "box-shadow", "transform", "animatio
 // (probe sheet 29, 2026-12-17):
 // "gradient text" that keeps a real `color` falls back to it.
 const TEXT_FILL = /^-webkit-text-fill-color$/i;
+// Small caps came out as plain letters in Yahoo on the web, Yahoo for Android
+// and Outlook Classic (twice), from a class and inline alike; Gmail, the other
+// Outlooks, Apple Mail and Proton drew them (run 3MdPFAawAWMn, 2026-12-26).
+// Gmail for iOS did not either, but that capture dropped the email's whole
+// <style>, so it may be the account's kind: not modelled.
+const TEXT_FILL_AND_SMALL_CAPS = /^(?:-webkit-text-fill-color|font-variant-caps)$/i;
 const GRADIENT = /(?:linear|radial)-gradient\(/i;
 const YAHOO_IOS_STRIPPED = new Set([...YAHOO_STRIPPED, "opacity"]);
 // Real Yahoo web drops box-shadow (0 of 6 kept, fidelity bench 2026-11-09).
@@ -718,6 +729,10 @@ const CLIENT_CONFIGS: Record<string, ClientTransformConfig> = {
   },
   "gmail-android": {
     id: "gmail-android",
+    // Links with a colour but no text-decoration drew no line in two real
+    // captures (runs 3MdPFAawAWMn and Iq8tWeakQBo0, 2026-12); Yahoo's app, on the
+    // same phone, underlined them.
+    noLinkUnderline: true,
     dropProperties: TEXT_FILL,
     strippedProperties: GMAIL_STRIPPED_PROPERTIES,
     stripMode: "strip",
@@ -767,7 +782,7 @@ const CLIENT_CONFIGS: Record<string, ClientTransformConfig> = {
   },
   "outlook-windows-legacy": {
     id: "outlook-windows-legacy",
-    dropProperties: TEXT_FILL,
+    dropProperties: TEXT_FILL_AND_SMALL_CAPS,
     // Bare addresses become links: real-device run C93iCoVV5yas, 2026-11-03.
     autolinkEmails: { color: "blue", underline: true },
     strippedProperties: OUTLOOK_WORD_UNSUPPORTED,
@@ -899,7 +914,7 @@ const CLIENT_CONFIGS: Record<string, ClientTransformConfig> = {
   },
   "yahoo-mail": {
     id: "yahoo-mail",
-    dropProperties: TEXT_FILL,
+    dropProperties: TEXT_FILL_AND_SMALL_CAPS,
     strippedProperties: YAHOO_WEB_STRIPPED,
     stripMode: "strip",
     // An inline font-family naming a quoted font is dropped whole; <style>
@@ -936,7 +951,7 @@ const CLIENT_CONFIGS: Record<string, ClientTransformConfig> = {
   },
   "yahoo-mail-android": {
     id: "yahoo-mail-android",
-    dropProperties: TEXT_FILL,
+    dropProperties: TEXT_FILL_AND_SMALL_CAPS,
     // Both gradients dropped inline (probe sheet 20, 2026-11-08). <style> is
     // taken from Yahoo web.
     dropValues: GRADIENT,
@@ -1435,7 +1450,10 @@ function applyTransformDom(
     const preserved = inlineStyles(
       $,
       CSS_SUPPORT["@font-face"]?.[clientId] !== "unsupported",
-      config.linkColor ? [linkRule(config.linkColor)] : [],
+      [
+        ...(config.linkColor ? [linkRule(config.linkColor)] : []),
+        ...(config.noLinkUnderline ? [NO_UNDERLINE_RULE] : []),
+      ],
     );
     $("style").remove();
     if (preserved.trim()) {

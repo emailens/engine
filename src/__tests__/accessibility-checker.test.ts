@@ -538,9 +538,11 @@ describe("accessibility checker: contrast background resolution", () => {
 // Dark-mode contrast: failures that only appear once a client inverts colours
 // ============================================================================
 
-const MID_ON_NEAR_WHITE = `<html lang="en"><head><title>T</title></head><body>
-      <div style="background-color: #f9fafb;">
-        <p style="color: #6b7280; font-size: 14px;">Body copy</p>
+// Green on a dark card: Gmail Android keeps the card and darkens the green
+// (its measured rule), 5.4:1 in light and 4.2:1 in dark.
+const GREEN_ON_DARK = `<html lang="en"><head><title>T</title></head><body>
+      <div style="background-color: #111827;">
+        <p style="color: #16a34a; font-size: 14px;">Body copy</p>
       </div>
     </body></html>`;
 
@@ -557,14 +559,19 @@ describe("dark-mode contrast", () => {
     expect(checkDarkModeContrast(html)).toHaveLength(0);
   });
 
-  test("mid-tone text on near-white passes in light but is flagged in dark", () => {
-    // #6b7280 on #f9fafb is 4.6:1. The Gmail iOS model (light -> #1a1a1a,
-    // mid-range text left alone; not yet checked on a real device) gives 3.6:1.
-    const dark = checkDarkModeContrast(MID_ON_NEAR_WHITE);
-    expect(checkAccessibility(MID_ON_NEAR_WHITE).issues.filter((i) => i.rule === "low-contrast")).toHaveLength(0);
+  test("grey text on near-white is not flagged: the real Gmail apps lift it", () => {
+    // Measured 2026-12-26 on Gmail for iPhone (real-check-3MdPFAawAWMn.test.ts).
+    // The old model left #6b7280 alone on #1a1a1a and warned about it.
+    const html = GREEN_ON_DARK.replace("#111827", "#f9fafb").replace("#16a34a", "#6b7280");
+    expect(checkDarkModeContrast(html)).toHaveLength(0);
+  });
+
+  test("green text on a dark card passes in light but is flagged in dark", () => {
+    const dark = checkDarkModeContrast(GREEN_ON_DARK);
+    expect(checkAccessibility(GREEN_ON_DARK).issues.filter((i) => i.rule === "low-contrast")).toHaveLength(0);
     expect(dark).toHaveLength(1);
     expect(dark[0].rule).toBe("low-contrast-dark");
-    expect(dark[0].severity).toBe("warning"); // 3.6:1, above the 3:1 error line
+    expect(dark[0].severity).toBe("warning"); // 4.2:1, above the 3:1 error line
   });
 
   test("a failure that already exists in light mode is not reported twice", () => {
@@ -588,7 +595,7 @@ describe("dark-mode contrast", () => {
   });
 
   test("positions are dropped: they would point into the transformed HTML", () => {
-    const dark = checkDarkModeContrast(MID_ON_NEAR_WHITE, undefined);
+    const dark = checkDarkModeContrast(GREEN_ON_DARK, undefined);
     expect(dark[0].loc).toBeUndefined();
     expect(dark[0].locs).toBeUndefined();
   });
@@ -598,8 +605,8 @@ describe("dark-mode contrast", () => {
   });
 
   test("auditEmail surfaces dark-mode contrast, and `skip` turns it off", () => {
-    expect(auditEmail(MID_ON_NEAR_WHITE).darkContrast).toHaveLength(1);
-    expect(auditEmail(MID_ON_NEAR_WHITE, { skip: ["darkContrast"] }).darkContrast).toHaveLength(0);
+    expect(auditEmail(GREEN_ON_DARK).darkContrast).toHaveLength(1);
+    expect(auditEmail(GREEN_ON_DARK, { skip: ["darkContrast"] }).darkContrast).toHaveLength(0);
   });
 });
 
@@ -724,7 +731,7 @@ describe("accessibility checker: contrast cascade", () => {
   test("dark-mode contrast sees class-styled emails too", () => {
     const html = doc(
       `<div class="card"><p class="body">Copy</p></div>`,
-      `<style>.card{background-color:#f9fafb}.body{color:#6b7280;font-size:14px}</style>`,
+      `<style>.card{background-color:#111827}.body{color:#16a34a;font-size:14px}</style>`,
     );
     expect(checkAccessibility(html).issues.filter((i) => i.rule === "low-contrast")).toHaveLength(0);
     expect(checkDarkModeContrast(html)).toHaveLength(1);

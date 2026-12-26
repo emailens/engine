@@ -40,9 +40,10 @@ describe("inliner leaves media queries and authored margins alone", () => {
     expect(rules).toMatch(/id="d"[^>]*style="color: orange"/);
   });
 
-  test("sampled beige replaces the generic invert", () => {
+  test("a sampled beige agrees with Outlook.com's measured rule", () => {
+    // The real capture gave #595651. Gmail iOS had a #4a4438 sample here too; the
+    // app now turns the next beige, #f3f0e8, #2c2a24 (four captures, 2026-12).
     const html = `<html><body style="background-color:#EEEAE4">Hi</body></html>`;
-    expect(simulateDarkMode(html, "outlook-web").html).toContain("#595651");
-    expect(simulateDarkMode(html, "gmail-ios").html).toContain("#4a4438");
+    expect(simulateDarkMode(html, "outlook-web").html).toContain("#5a5752");
   });
 });

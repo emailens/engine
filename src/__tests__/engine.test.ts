@@ -530,11 +530,12 @@ describe("simulateDarkMode", () => {
     expect(pStyle).toBeTruthy();
   });
 
-  test("gmail-ios applies full inversion", () => {
+  test("gmail-ios flips white and black", () => {
     const html = `<html><body style="background-color: #ffffff;"><p style="color: #000000;">Test</p></body></html>`;
     const result = simulateDarkMode(html, "gmail-ios");
-    expect(result.html).toContain("#1a1a1a"); // white bg inverted
-    expect(result.html).toContain("#e0e0e0"); // black text inverted
+    // Measured on the real app (real-check-3MdPFAawAWMn.test.ts).
+    expect(result.html).toContain("background-color: #1f2125");
+    expect(result.html).toContain('<p style="color: #ffffff">');
   });
 
   test("gmail-android darkens a light background and lifts dark text", () => {
@@ -545,11 +546,11 @@ describe("simulateDarkMode", () => {
     expect(result.html).toMatch(/color: #f[0-9a-f]f[0-9a-f]f[0-9a-f]/);
   });
 
-  test("outlook-ios applies partial inversion", () => {
+  test("outlook-ios flips dark text and says so", () => {
     const html = `<html><body style="background-color: #ffffff;"><p style="color: #000000;">Test</p></body></html>`;
     const result = simulateDarkMode(html, "outlook-ios");
-    // Partial inversion: very dark text (#000) → #d4d4d4
-    expect(result.html).toContain("#d4d4d4");
+    // Measured on the real app (real-check-3MdPFAawAWMn.test.ts): black → white
+    expect(result.html).toContain('<p style="color: #ffffff">');
     const infoWarning = result.warnings.find(
       (w) => w.message.includes("partial color inversion")
     );

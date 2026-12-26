@@ -960,11 +960,9 @@ export function checkDarkStylesContrastFromDom(
 /**
  * The clients whose dark mode the contrast check simulates.
  *
- * Partial and full inversion are complementary, not redundant: partial
- * repaints a near-white background and leaves mid-tone text alone, while full
- * moves both ends and can strand a brand colour that partial never touched.
- * Measured across the fixture set, each finds real failures the other misses,
- * so both run and the results are deduped by element.
+ * The two are complementary, both measured on the real apps: Android keeps a
+ * dark background and mid-tone text's own side, while iOS flips everything, so
+ * each strands colours the other does not. The results are deduped by element.
  */
 const DARK_CONTRAST_CLIENTS = ["gmail-android", "gmail-ios"] as const;
 

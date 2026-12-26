@@ -41,10 +41,14 @@ describe("clients that turn a bare email address into a link", () => {
         expect(a?.style).toContain(`color:${color}`);
         expect(a?.style).toContain(`text-decoration:${underline ? "underline" : "none"}`);
       }
-      // The sender's own link keeps its colour and is not wrapped again.
-      expect(found.filter((l) => l.text === "info@ediversa.com")).toEqual([
-        { text: "info@ediversa.com", href: "mailto:info@ediversa.com", style: "color:#27873c" },
-      ]);
+      // The sender's own link keeps its colour and is not wrapped again. Gmail
+      // Android underlines no link by itself (real-check-3MdPFAawAWMn.test.ts).
+      const own = found.filter((l) => l.text === "info@ediversa.com");
+      expect(own).toHaveLength(1);
+      expect(own[0].href).toBe("mailto:info@ediversa.com");
+      expect(own[0].style?.replace(/\s/g, "").split(";").filter(Boolean).sort()).toEqual(
+        client === "gmail-android" ? ["color:#27873c", "text-decoration:none"] : ["color:#27873c"],
+      );
     });
   }
 

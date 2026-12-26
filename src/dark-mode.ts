@@ -1,7 +1,7 @@
 import * as cheerio from "cheerio";
 import * as csstree from "css-tree";
 import { MAX_HTML_SIZE } from "./constants";
-import { parseColor, relativeLuminance } from "./color-utils";
+import { backgroundShorthandColor, parseColor, relativeLuminance } from "./color-utils";
 import { parseInlineStyle, serializeStyle } from "./style-utils";
 import type { CSSWarning } from "./types";
 import { getClient } from "./clients";
@@ -70,8 +70,8 @@ export function simulateDarkMode(
       break;
 
     case "gmail-ios":
-      // Gmail iOS applies full color inversion
-      applyColorInversion($, "full", clientId);
+      // Measured on the real app: see gmailIosColor.
+      applyColorInversion($, "gmail-ios", clientId);
       break;
 
     case "gmail-android":
@@ -86,9 +86,9 @@ export function simulateDarkMode(
       break;
 
     case "outlook-web":
-      // Outlook.com applies its own dark mode with partial inversion
-      // Also injects [data-ogsc] and [data-ogsb] attributes to store original colors
-      applyColorInversion($, "partial", clientId);
+      // Measured on the real client: see outlookWebColor. It also injects
+      // [data-ogsc] and [data-ogsb] attributes to store original colors.
+      applyColorInversion($, "outlook-web", clientId);
       if (!html.includes("prefers-color-scheme")) {
         warnings.push({
           severity: "info",
@@ -103,8 +103,9 @@ export function simulateDarkMode(
       break;
 
     case "outlook-windows":
-      // New Outlook (web engine) applies partial inversion like Outlook.com
-      applyColorInversion($, "partial", clientId);
+      // ponytail: unmeasured. It is the web app on the same #292929 pane, so it
+      // takes Outlook.com's rule.
+      applyColorInversion($, "outlook-web", clientId);
       if (!html.includes("prefers-color-scheme")) {
         warnings.push({
           severity: "info",
@@ -120,9 +121,9 @@ export function simulateDarkMode(
 
     case "outlook-ios":
     case "outlook-android":
-      // Android is measured: see outlookAndroidColor. ponytail: iOS is not, and
-      // keeps Litmus 2025-02's partial invert; [data-ogsc] is partial there.
-      applyColorInversion($, clientId === "outlook-android" ? "outlook-android" : "partial", clientId);
+      // One measured rule for both apps: see outlookAndroidColor. [data-ogsc]
+      // is partial there.
+      applyColorInversion($, "outlook-android", clientId);
       if (!html.includes("prefers-color-scheme")) {
         warnings.push({
           severity: "info",
@@ -154,18 +155,22 @@ export function simulateDarkMode(
 
     case "apple-mail-macos":
     case "apple-mail-ios":
-      // An email that declares dark support gets its own dark CSS. Any other
-      // email is force-darkened: see appleMailColor.
+      // An email that declares dark support gets its own dark CSS. One with a
+      // page colour of its own is left as it is, black text included: a
+      // newsletter on #ffffe8 came back unchanged on Mac, iPhone and iPad (run
+      // 3MdPFAawAWMn, 2026-12-26). The rest, like the two probe sheets, which
+      // set none, is force-darkened: see appleMailColor.
       // ponytail: a prefers-color-scheme block without a color-scheme meta is
       // taken as opting out too; no capture has measured that case yet.
       if (!DECLARES_DARK.test(html) && !html.includes("prefers-color-scheme")) {
+        if (hasPageColor($)) return { html: $.html(), warnings };
         applyColorInversion($, "apple-invert-lightness", clientId);
         warnings.push({
           severity: "info",
           client: clientId,
           property: "dark-mode",
           message:
-            "Apple Mail force-darkens an email with no color-scheme and no prefers-color-scheme styles: lightness flips and hue holds, so white turns #333333 and black text turns white.",
+            "Apple Mail force-darkens an email with no color-scheme, no prefers-color-scheme styles and no page colour of its own: lightness flips and hue holds, so white turns #333333 and black text turns white.",
           suggestion:
             'Add <meta name="color-scheme" content="light dark"> with a @media (prefers-color-scheme: dark) block to choose your own dark colours.',
         });
@@ -245,19 +250,44 @@ export function simulateDarkMode(
     if (!/(^|;)\s*color\s*:/.test(bodyStyle)) $("body").css("color", canvas.fg);
     return { html: $.html(), warnings };
   }
-  if (!Object.values(SAMPLED_DARK[clientId] ?? {}).some((c) => bodyStyle.includes(c.slice(1)))) {
-    $("body").css("background-color", "#1a1a1a");
-  }
+  $("body").css("background-color", "#1a1a1a");
   $("body").css("color", "#e0e0e0");
 
   return { html: $.html(), warnings };
 }
 
 /**
- * Invert a color value for dark mode.
- * Returns null if the color can't be parsed or shouldn't be inverted.
+ * Whether the body paints a colour of its own. White does not count: Apple Mail
+ * did not paint a white body on its dark canvas (run 2jt79j_5OUmh, 2026-12).
+ * ponytail: a body rule counts from any selector list naming `body`, in or out
+ * of a media query; only the inline case is measured.
  */
-// ponytail: exact 6-digit hex only. Expand #rgb when a sample arrives that way.
+function hasPageColor($: cheerio.CheerioAPI): boolean {
+  const paints = (value: string | undefined | null) => {
+    const c = value ? parseColor(backgroundShorthandColor(value) ?? value) : null;
+    return !!c && c.a > 0 && !(c.r === 255 && c.g === 255 && c.b === 255);
+  };
+  const body = $("body");
+  const inline = parseInlineStyle(body.attr("style") || "");
+  const own = inline.get("background-color") ?? inline.get("background") ?? body.attr("bgcolor");
+  if (own) return paints(own);
+  let found = false;
+  $("style").each((_, el) => {
+    try {
+      csstree.walk(csstree.parse($(el).text()), {
+        visit: "Rule",
+        enter(rule: csstree.Rule) {
+          if (!/(^|,)\s*body\s*(,|$)/i.test(csstree.generate(rule.prelude))) return;
+          rule.block.children.forEach((d) => {
+            if (d.type === "Declaration" && /^background(-color)?$/i.test(d.property)) found = paints(csstree.generate(d.value));
+          });
+        },
+      });
+    } catch { /* unparseable CSS paints nothing */ }
+  });
+  return found;
+}
+
 /** What the client paints where an email sets no colour, measured. */
 const MEASURED_CANVAS: Record<string, { bg: string; fg: string }> = {
   "outlook-macos": { bg: "#1e1e1e", fg: "#ffffff" },
@@ -269,14 +299,14 @@ const MEASURED_CANVAS: Record<string, { bg: string; fg: string }> = {
   // Same sheet, 2026-11-13, each app's own window colour. Black flips to white too.
   "gmail-android": { bg: "#121318", fg: "#ffffff" },
   "yahoo-mail-android": { bg: "#121212", fg: "#ffffff" },
-  // ponytail: fg unmeasured on both; unset text is black, which maps here.
+  // ponytail: fg unmeasured below; unset text is black, which maps here.
   "outlook-android": { bg: "#141414", fg: "#ffffff" },
+  "outlook-ios": { bg: "#141414", fg: "#ffffff" },
+  "outlook-web": { bg: "#292929", fg: "#ffffff" },
+  "outlook-windows": { bg: "#292929", fg: "#ffffff" },
+  // The card the message sits in; an email's own white is #1f2125.
+  "gmail-ios": { bg: "#131313", fg: "#ffffff" },
   "yahoo-mail": { bg: "#323232", fg: "#fdfdfd" },
-};
-
-const SAMPLED_DARK: Record<string, Record<string, string>> = {
-  "outlook-web": { eeeae4: "#595651" },
-  "gmail-ios": { eeeae4: "#4a4438" },
 };
 
 /**
@@ -378,14 +408,16 @@ const luminanceOf = (c: { r: number; g: number; b: number }) => relativeLuminanc
 const lightnessOf = (c: { r: number; g: number; b: number }) => 116 * labF(luminanceOf(c)) - 16;
 
 /**
- * Outlook for Android, measured on 2,270 cells of probe sheet 27-dark-grid
+ * Outlook for Android and iOS, measured on 2,270 cells of probe sheet 27-dark-grid
  * (emailens.dev apps/app/fidelity/probes/dark-grid.ts, 2026-12-17): all within
  * 3/255, with the constants fitted on 1,602 of them. Like Outlook for Mac it works on
  * CIELAB lightness and keeps a and b. Text with 4.5:1 on the app's dark pane is
  * kept; other text flips, or near that line gains the pane's own lightness.
  * Text does not depend on its background. A coloured background goes to one
  * lightness, corrected once for what clipping to sRGB added. A pure grey
- * follows the measured table, kept up to #646464.
+ * follows the measured table, kept up to #646464. That was Android; the iPhone
+ * and iPad apps gave the same colours, all eight within 2/255, on four emails
+ * (runs 3MdPFAawAWMn, yDEfjbI9njYu, Iq8tWeakQBo0, 2jt79j_5OUmh, 2026-12-26).
  * ponytail: borders follow the background rule, unmeasured.
  */
 function outlookAndroidColor(value: string, role: "fg" | "bg"): string | null {
@@ -403,8 +435,53 @@ function outlookAndroidColor(value: string, role: "fg" | "bg"): string | null {
     const v = Math.round(y0 + ((y1 - y0) * (c.r - x0)) / (x1 - x0));
     return hex({ r: v, g: v, b: v });
   }
-  const clipped = parseColor(withLabLightness(c, () => OUTLOOK_ANDROID_BG_L, D65))!;
-  return withLabLightness(c, () => 2 * OUTLOOK_ANDROID_BG_L - lightnessOf(clipped), D65);
+  return toLightness(c, OUTLOOK_ANDROID_BG_L);
+}
+
+/** The colour at CIELAB lightness `l`, corrected once for what clipping to sRGB added. */
+function toLightness(c: { r: number; g: number; b: number }, l: number): string {
+  const clipped = parseColor(withLabLightness(c, () => l, D65))!;
+  return withLabLightness(c, () => 2 * l - lightnessOf(clipped), D65);
+}
+
+/**
+ * Outlook on the web: the Mac and Android rule on its own pane, #292929 (L 16.6).
+ * The three apps differ only by that pane's lightness P: text goes to
+ * L -> 100 - (1 - P/50) L, and coloured backgrounds to one lightness, 32.5, 34.6
+ * and 36.9 on panes of L 6.3, 11.3 and 16.6. Fitted on the backgrounds of run
+ * 3MdPFAawAWMn (2026-12-26); its body text, and #eeeae4 -> #595651 from an older
+ * capture, then landed within 3/255.
+ * ponytail: greys other than white are the Mac's rule moved to this pane, unmeasured.
+ */
+function outlookWebColor(value: string, role: "fg" | "bg"): string | null {
+  const c = parseColor(value);
+  if (!c || c.a === 0) return null;
+  if (role === "fg") return withLabLightness(c, (l) => Math.max(l, 100 - 0.668 * l), D65);
+  if (c.r === c.g && c.g === c.b) return withLabLightness(c, (l) => Math.min(l, 83.4 - 0.668 * l), D65);
+  return toLightness(c, 36.9);
+}
+
+/**
+ * Gmail on iPhone and iPad flips every colour, light and dark, text and
+ * background: a navy band turns near white. A grey v goes to 255 - 0.87 v, down
+ * to the app's own #1f2125 for white, and a colour takes the lightness of the
+ * grey as light as it, keeping its CIELAB a and b. Measured on six emails, light
+ * and dark captures of each (runs 3MdPFAawAWMn, yDEfjbI9njYu, Iq8tWeakQBo0,
+ * 2a7GJcTFhW1b, -3-4kMy0Sa_M, 2jt79j_5OUmh, 2026-12-26): greys and pale
+ * backgrounds within 5/255.
+ * ponytail: saturated colours and coloured text are up to 24/255 off, over eight
+ * colours. Send probe sheet 27-dark-grid to the app to fit them.
+ */
+function gmailIosColor(value: string): string | null {
+  const c = parseColor(value);
+  if (!c || c.a === 0) return null;
+  if (c.r === 255 && c.g === 255 && c.b === 255) return "#1f2125";
+  const flip = (l: number) => {
+    const y = labFInv((l + 16) / 116);
+    const grey = 255 * (y <= 0.0031308 ? 12.92 * y : 1.055 * y ** (1 / 2.4) - 0.055);
+    return greyL(255 - 0.87 * grey);
+  };
+  return withLabLightness(c, flip, D65);
 }
 
 /**
@@ -520,17 +597,21 @@ function toHsl(c: { r: number; g: number; b: number }) {
   return { h: sector * 60, s: range / (1 - Math.abs(2 * l - 1)), l };
 }
 
-type InversionMode = "full" | "partial" | "android-webview" | "yahoo-web" | "outlook-macos" | "outlook-android" | "outlook-classic" | "apple-invert-lightness";
+type InversionMode = "full" | "partial" | "android-webview" | "gmail-ios" | "yahoo-web" | "outlook-web" | "outlook-macos" | "outlook-android" | "outlook-classic" | "apple-invert-lightness";
 
+/**
+ * Invert a color value for dark mode.
+ * Returns null if the color can't be parsed or shouldn't be inverted.
+ */
 function invertColor(value: string, mode: InversionMode, clientId?: string, role: "fg" | "bg" = "bg"): string | null {
   if (mode === "android-webview") return androidWebViewColor(value, role);
+  if (mode === "gmail-ios") return gmailIosColor(value);
   if (mode === "yahoo-web") return yahooWebColor(value, role);
+  if (mode === "outlook-web") return outlookWebColor(value, role);
   if (mode === "outlook-macos") return outlookMacColor(value, role);
   if (mode === "outlook-android") return outlookAndroidColor(value, role);
   if (mode === "outlook-classic") return outlookClassicColor(value);
   if (mode === "apple-invert-lightness") return appleMailColor(value, role, clientId);
-  const pinned = clientId && SAMPLED_DARK[clientId]?.[value.trim().replace("#", "").toLowerCase()];
-  if (pinned) return pinned;
   const parsed = parseColor(value);
   if (!parsed || parsed.a === 0) return null;
 
