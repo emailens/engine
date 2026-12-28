@@ -124,7 +124,7 @@ describe("images in the reading pane", () => {
   const fits = (client: string) =>
     buildShellStyle(client, "light").includes(".emailens-shell img{");
   test("webmail that draws images as authored does not fit them", () => {
-    for (const client of ["yahoo-mail", "protonmail", "gmail-web"])
+    for (const client of ["yahoo-mail", "protonmail", "gmail-web", "outlook-windows"])
       expect(fits(client)).toBe(false);
   });
   test("an unmeasured client keeps the fit", () => {

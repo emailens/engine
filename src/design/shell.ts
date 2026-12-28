@@ -29,6 +29,8 @@ export interface ClientViewport {
   /** Pixel density , standardised to 2 for consistent screenshot quality */
   deviceScaleFactor: number;
   isMobile?: boolean;
+  /** The width @media reads, when the email sits in a pane of a wider window (the engine transform's own number). */
+  mediaWidth?: number;
 }
 
 /**
@@ -79,7 +81,12 @@ export const CLIENT_VIEWPORTS: Record<string, ClientViewport> = {
   // estimates.
   "gmail-web": { width: 1280, height: 900, deviceScaleFactor: 2 },
   "outlook-web": { width: 680, height: 900, deviceScaleFactor: 2 },
-  "outlook-windows": { width: 620, height: 900, deviceScaleFactor: 2 },
+  "outlook-windows": {
+    width: 620,
+    height: 900,
+    deviceScaleFactor: 2,
+    mediaWidth: 766,
+  },
   // Word lays out at 600px. Measured on the John Lewis Testi shots: 96 DPI content
   // is 692px wide, 120 DPI is 866px (1.25x), 150 DPI is 1038px (1.50x). Same
   // breaks, scaled. One viewport covers every DPI variant.
@@ -456,6 +463,9 @@ const DEFAULT_SHELL: ClientShell = {
 // ponytail: one exception set beats an accurate-per-shell flag nobody reads.
 const NO_IMAGE_CONSTRAINT = new Set([
   "outlook-windows-legacy",
+  // Its real capture draws konsav's icons at 50, and lets ahrefs run past the
+  // pane (bench 2026-11-09, checked 2026-12-28).
+  "outlook-windows",
   "gmail-web",
   "yahoo-mail",
   "protonmail",

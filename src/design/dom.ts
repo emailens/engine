@@ -24,7 +24,7 @@ export interface DomNode {
   style: Record<string, string>;
   /** The style attribute as the client left it. */
   inline: string;
-  /** Its background picture decoded (set by shootDesign; unknown when absent). */
+  /** Its background picture decoded, or false for an <img> that drew nothing (set by markPictures; unknown when absent). */
   picture?: boolean;
 }
 
@@ -118,6 +118,8 @@ export async function markPictures(root: Element, nodes: DomNode[]) {
     els.map(async (el, i) => {
       const src = url(el);
       if (src) nodes[i].picture = await decodes(src);
+      const img = el.tagName === "IMG" ? (el as HTMLImageElement) : null;
+      if (img && !(img.complete && img.naturalWidth)) nodes[i].picture = false;
     }),
   );
   return nodes;

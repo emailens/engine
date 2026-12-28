@@ -211,37 +211,96 @@ function componentsOf(boxes: Pair[], fd: Frame, fc: Frame, zoom: number) {
   ]);
 }
 
+/** `o` shows `colour`: as its fill, or in the gradient the sim draws a Word fill with (the engine's word-layout.ts, extra leading). */
+const paints = (o: DomNode, colour: string) =>
+  o.style["background-color"] === colour ||
+  o.style["background-image"].includes(colour);
+
+/** The smallest of `all` around `n` (itself included) that `shows` it, the innermost of equals. */
+const nearest = (
+  n: DomNode,
+  all: DomNode[],
+  shows: (o: DomNode) => boolean,
+) =>
+  smallest(all.filter((o) => drawn(o) && holds(o, n) && shows(o)).reverse());
+
+/** `box` as what the reader sees of `n`: named as it, filled with `colour`. */
+const seenAs = (box: DomNode, n: DomNode, colour: string): DomNode =>
+  box === n
+    ? n
+    : {
+        ...box,
+        text: n.text,
+        src: n.src,
+        style: {
+          ...box.style,
+          "background-color": colour,
+          ...(box.style["background-image"].includes(colour) && {
+            "background-image": "none",
+          }),
+        },
+      };
+
 /**
  * The box a reader sees as a filled element: the outermost box of its own
- * colour around it, narrower than half the email, named as the element.
+ * colour around it, narrower than half the email.
  * Vercel's link in Outlook Classic shrank to 93px inside a dark 138x48 box
  * that kept its corners (2026-11-11): the box is the button.
  */
-function seen(n: DomNode, all: DomNode[], colour: string, f: Frame): DomNode {
-  const box = all
-    .filter(
-      (o) =>
-        drawn(o) &&
-        o.style["background-color"] === colour &&
-        o.w <= f.w / 2 &&
-        holds(o, n),
-    )
-    .reduce((a, o) => (a.w * a.h >= o.w * o.h ? a : o), n);
-  return box === n ? n : { ...box, text: n.text, src: n.src };
+const filledBox = (n: DomNode, all: DomNode[], colour: string, email: number) =>
+  seenAs(
+    all
+      .filter(
+        (o) => drawn(o) && paints(o, colour) && o.w <= email / 2 && holds(o, n),
+      )
+      .reduce((a, o) => (a.w * a.h >= o.w * o.h ? a : o), n),
+    n,
+    colour,
+  );
+
+const bordered = (n: DomNode) => Number.parseFloat(n.style["border-top-width"]) > 0;
+
+/** Its border is what a reader sees of it: no fill, or the colour behind it (an unfilled page is white). */
+function outlined(d: DomNode, design: DomNode[]) {
+  const colour = d.style["background-color"];
+  if (!bordered(d) || CLEAR.test(colour)) return bordered(d);
+  const behind = nearest(d, design, (o) => filled(o) && o.w * o.h > d.w * d.h);
+  return (behind?.style["background-color"] ?? "rgb(255, 255, 255)") === colour;
 }
 
-/** Each filled text element as its painted box, on both sides. */
+/**
+ * Each component as the box a reader sees, on both sides. The client may draw
+ * that box on another element than the one holding the content: a border on
+ * the link or cell around a label (Carom, Airmail's coupon), an image's padded
+ * tile on its cell (Calendly). Real Outlook Classic, 2026-12-28.
+ */
 function asSeen(
   pairs: Pair[],
   design: DomNode[],
   client: DomNode[],
-  fd: Frame,
-  fc: Frame,
+  /** The email's width on each side, all it draws counted. */
+  [dw, cw]: [number, number],
 ): Pair[] {
   return pairs.map(([d, c]) => {
     const colour = d.style["background-color"];
-    if (d.tag === "img" || !d.text || CLEAR.test(colour)) return [d, c];
-    return [seen(d, design, colour, fd), seen(c, client, colour, fc)];
+    const clear = CLEAR.test(colour);
+    if (d.tag === "img") {
+      const tile = !clear && Number.parseFloat(d.style["padding-left"]) > 0;
+      const box = tile && nearest(c, client, (o) => paints(o, colour));
+      return [d, box ? seenAs(box, c, colour) : c];
+    }
+    if (!d.text) return [d, c];
+    const fd = clear ? d : filledBox(d, design, colour, dw);
+    const fc = clear ? c : filledBox(c, client, colour, cw);
+    const edge = d.style["border-top-color"];
+    const box =
+      outlined(d, design) &&
+      nearest(
+        c,
+        client,
+        (o) => bordered(o) && o.style["border-top-color"] === edge,
+      );
+    return box ? [d, seenAs(box, c, fc.style["background-color"])] : [fd, fc];
   });
 }
 
@@ -407,7 +466,12 @@ export function keptOf(design: DomNode[], client: DomNode[], zoom = 1): Kept {
   );
   // The email's width from what it draws: a tracking pixel or spacer (2px or
   // less) sits wherever the page starts (Foodpanda on Gmail web read 0.74).
-  const sized = boxes.filter(([d]) => d.w > 2 && d.h > 2);
+  const big = ([d]: Pair) => d.w > 2 && d.h > 2;
+  // A dead image has no size of its own: a browser draws a small box for it,
+  // Outlook one as large as its attributes (12 of 95 emails, 2026-12-28).
+  const dead = (d: DomNode) => d.tag === "img" && d.picture === false;
+  const sized = boxes.filter((p) => big(p) && !dead(p[0]));
+  const seen = kept.filter(big);
   const [sd, sc] = [sized.map(([d]) => d), sized.map(([, c]) => c)];
   const [fd, fc] = [
     { x0: left(sd), w: extent(sd) },
@@ -421,7 +485,15 @@ export function keptOf(design: DomNode[], client: DomNode[], zoom = 1): Kept {
     changed: changedOf(kept),
     lost: lost.map(label),
     components: [
-      ...componentsOf(asSeen(sized, design, client, fd, fc), fd, fc, zoom),
+      ...componentsOf(
+        asSeen(sized, design, client, [
+          extent(seen.map(([d]) => d)),
+          extent(seen.map(([, c]) => c)),
+        ]),
+        fd,
+        fc,
+        zoom,
+      ),
       ...flushOf(kept, design, client, fd, fc, zoom),
       ...pictured(design, client, new Set(pairs.map(([d]) => d))).flatMap(
         ([d, c]) => painted(d, c),

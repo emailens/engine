@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+Checked on 95 emails against real screenshots of Outlook Classic and new
+Outlook, where the design check's "too narrow" and "too wide" were often wrong:
+
+- Design check, new Outlook: media queries in the design are answered at the
+  window's width, as the preview already does, not at the reading pane's.
+- Design check: an element is measured as the box a reader sees (its border,
+  its image's padded tile, a fill drawn as a gradient), also where the client
+  draws that box on a cell around it. A dead image has no size to compare.
+- New Outlook: images are drawn at the email's own size, no longer fitted.
+- Outlook Classic: a bordered link's side padding is its top padding, whatever
+  the email asks, also when the border and padding come from a class.
+- Outlook Classic: an image with `height="auto"` and a later `height="40"` is
+  drawn 40px tall.
+
 ## 0.19.10 - 2026-12-26
 
 ### Fixed

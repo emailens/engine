@@ -725,3 +725,169 @@ describe("keptOf: a button is its painted box, not its link", () => {
     expect(wrong([card, intro, box("0px"), link])).toEqual(["corners"]);
   });
 });
+
+// Checked against real Outlook Classic screenshots (2026-12-28): each of these
+// read "too narrow" or "too wide" while the box a reader sees had kept its size.
+describe("keptOf: a component is the box a reader sees", () => {
+  const intro = node("Intro", { x: 0, y: 0, w: 600 });
+  const resized = (d: DomNode[], c: DomNode[]) =>
+    keptOf([intro, ...d], [intro, ...c])
+      .components.filter((x) => x.kind === "resized")
+      .map((x) => [x.text, x.design, x.client]);
+  const black = { "background-color": "rgb(0, 0, 0)" };
+  const inline = { display: "inline" };
+
+  // OpenSEO: nothing else in the email has a box of its own, only running text.
+  test("a lone button's cell is found: the email is as wide as its text", () => {
+    const text = node("Hi there", { tag: "p", w: 600 }, inline);
+    const link = { tag: "a", y: 121, h: 40 };
+    const design = node(
+      "Upgrade",
+      { ...link, w: 208 },
+      { ...black, display: "inline-block" },
+    );
+    const cell = node("", { y: 121, w: 196 }, black);
+    const label = node(
+      "Upgrade",
+      { ...link, x: 16, y: 132, w: 164, h: 17 },
+      { ...black, ...inline },
+    );
+    expect(keptOf([text, design], [text, cell, label]).components).toEqual([]);
+  });
+
+  // Calendly: the tile is the image's own padding in the design, a cell's in
+  // the Outlook branch.
+  test("an image's padded tile is the tile, whoever draws it", () => {
+    const tile = { "background-color": "rgb(255, 255, 255)" };
+    const pad = { "padding-left": "14px" };
+    const at = { tag: "img", src: "icon.png" };
+    const design = [node("", { ...at, w: 68, h: 68 }, { ...tile, ...pad })];
+    const icon = node("", { ...at, x: 14, y: 54, w: 40, h: 40 });
+    const cell = (w: number) => node("", { y: 40, w, h: 68 }, tile);
+    expect(resized(design, [cell(68), icon])).toEqual([]);
+    expect(resized(design, [cell(200), icon])).toEqual([
+      ["icon.png", "68px", "200px"],
+    ]);
+    // The client dropped the tile: the picture is all a reader sees.
+    expect(resized(design, [icon])).toEqual([["icon.png", "68px", "40px"]]);
+  });
+  test("an image with no tile of its own is measured alone", () => {
+    const at = { tag: "img", src: "logo.png", h: 40 };
+    const white = { "background-color": "rgb(255, 255, 255)" };
+    const card = node("", { w: 200, h: 200 }, white);
+    const logo = (w: number, style = {}) => node("", { ...at, w }, style);
+    expect(resized([card, logo(100)], [card, logo(50)])).toHaveLength(1);
+    expect(resized([card, logo(100, white)], [card, logo(50)])).toHaveLength(1);
+  });
+
+  // Airmail's coupon: narrower said the label, 47% wider says the box, as real
+  // Outlook draws it (419px against the design's 299).
+  const edge = {
+    "border-top-width": "1px",
+    "border-top-style": "solid",
+    "border-top-color": "rgb(179, 179, 179)",
+  };
+  test("a bordered box is its border, not the label in it", () => {
+    const design = [node("Coupon", { x: 150, y: 60, w: 299 }, edge)];
+    const label = node(
+      "Coupon",
+      { tag: "span", x: 200, y: 70, w: 199, h: 19 },
+      inline,
+    );
+    const box = (w: number, style: Record<string, string> = edge) =>
+      node("", { x: (600 - w) / 2, y: 60, w, h: 50 }, style);
+    expect(resized(design, [box(299), label])).toEqual([]);
+    expect(resized(design, [box(439), label])).toEqual([
+      ["Coupon", "299px", "439px"],
+    ]);
+    // Nested boxes with the same border: the one around the label.
+    expect(resized(design, [box(560), box(299), label])).toEqual([]);
+    // Another border is another box.
+    const red = { ...edge, "border-top-color": "rgb(255, 0, 0)" };
+    expect(resized(design, [box(299, red), label])).toEqual([
+      ["Coupon", "299px", "199px"],
+    ]);
+  });
+
+  // SendGrid's button: Word fills the label alone, its border is 127px wide.
+  test("a fill of the page's own white is not seen, the border is", () => {
+    const white = { "background-color": "rgb(255, 255, 255)" };
+    const link = (w: number, style = {}) =>
+      node("Go", { tag: "a", y: 60, w, h: 45 }, { ...edge, ...style });
+    const box = node("", { tag: "a", y: 60, w: 127, h: 45 }, edge);
+    const label = (style = {}) =>
+      node(
+        "Go",
+        { tag: "span", x: 13, y: 73, w: 101, h: 19 },
+        { ...inline, ...style },
+      );
+    const grey = { "background-color": "rgb(235, 235, 235)" };
+    // Its page is white inside a grey one of the same size: the inner one shows.
+    const design = [
+      node("", { y: 0, h: 400 }, grey),
+      node("", { y: 0, h: 400 }, white),
+      link(243, white),
+    ];
+    expect(resized(design, [box, label(white)])).toEqual([
+      ["Go", "243px", "127px"],
+    ]);
+    const fills = (c: DomNode[]) =>
+      keptOf([intro, ...design], [intro, ...c]).components.filter(
+        (x) => x.kind === "fill",
+      ).length;
+    expect(fills([box, label(white)])).toBe(0);
+    expect(fills([box, label()])).toBe(1);
+  });
+
+  // OpenRouter's button: a black fill in a border no one sees on white. Real
+  // Outlook draws the black behind the label alone.
+  test("a fill that stands out is the box, whatever its border", () => {
+    const pale = { ...edge, "border-top-color": "rgb(252, 252, 254)" };
+    const at = { tag: "a", y: 60, h: 45 };
+    const design = [node("Browse", { ...at, w: 221 }, { ...pale, ...black })];
+    const box = node("", { ...at, w: 201 }, pale);
+    const label = node(
+      "Browse",
+      { tag: "span", x: 13, y: 73, w: 175, h: 19 },
+      { ...inline, ...black },
+    );
+    expect(resized(design, [box, label])).toEqual([
+      ["Browse", "221px", "175px"],
+    ]);
+  });
+
+  // AliExpress's badge: Word's extra leading is drawn as a gradient over the fill.
+  test("a fill drawn as a gradient of its colour is the same fill", () => {
+    const red = "rgb(255, 39, 81)";
+    const design = [
+      node("-96%", { w: 50, h: 20 }, { "background-color": red }),
+    ];
+    const box = node(
+      "",
+      { w: 50, h: 20 },
+      {
+        "background-image": `linear-gradient(rgba(0, 0, 0, 0) 1.5px, ${red} 1.5px)`,
+      },
+    );
+    const label = node(
+      "-96%",
+      { tag: "span", x: 8, y: 2, w: 35, h: 17 },
+      inline,
+    );
+    expect(resized(design, [box, label])).toEqual([]);
+  });
+
+  // A dead address: a browser draws a small box for it, Outlook one of the
+  // size in its attributes. Neither is the picture's.
+  test("an image that never drew has no size or place to be wrong", () => {
+    const img = (w: number, picture?: boolean) =>
+      node("", { tag: "img", src: "dead.png", x: 0, y: 60, w, picture });
+    expect(
+      keptOf([intro, img(64, false)], [intro, img(320)]).components,
+    ).toEqual([]);
+    expect(resized([img(64)], [img(320)])).toHaveLength(1);
+    expect(resized([img(64, true)], [img(320)])).toHaveLength(1);
+    // Nor does it set the email's width.
+    expect(keptOf([intro, img(64, false)], [intro, img(1200)]).width).toBe(1);
+  });
+});

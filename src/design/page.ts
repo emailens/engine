@@ -15,9 +15,23 @@ import {
   FONT_FACE_STYLE,
   injectStyleIntoHtml,
 } from "./shell";
+import { mediaAtWidth } from "../transform";
 
 export const viewOf = (client: string) =>
   CLIENT_VIEWPORTS[client] ?? DEFAULT_VIEWPORT;
+
+/**
+ * `html` with its stylesheets' width queries answered at `width`, for a client
+ * that shows the email in a pane of a wider window: @media reads the window,
+ * and the page is only as wide as the pane.
+ */
+const mediaAnswered = (html: string, width: number) =>
+  html.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, (sheet) =>
+    sheet.replace(/@media\b([^{;]*)\{/gi, (rule, prelude: string) => {
+      const on = mediaAtWidth(prelude, width);
+      return on === null ? rule : `@media ${on ? "all" : "not all"}{`;
+    }),
+  );
 
 /**
  * The design itself: `html` as a plain web page in the frame the sim gave it
@@ -45,8 +59,9 @@ export function designDoc(html: string, client: string, frameWidth: number) {
   const fits = /\.emailens-shell img\{/.test(shellStyle);
   // :root and !important: Cerberus's own html{width:100%!important} beat a
   // plain html rule and laid the design out at the phone's width.
+  const { mediaWidth } = viewOf(client);
   const doc = injectStyleIntoHtml(
-    html,
+    mediaWidth ? mediaAnswered(html, mediaWidth) : html,
     `<style>${FONT_FACE_STYLE}html,body{margin:0!important}:root{box-sizing:border-box!important;width:${frameWidth}px!important;padding:0 ${gutter}!important}${fits ? "img{max-width:100%;height:auto}" : ""}</style>`,
   );
   return { doc, fits };
