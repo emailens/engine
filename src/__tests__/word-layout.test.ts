@@ -136,9 +136,34 @@ describe("Word box model", () => {
   test("a bordered link keeps its padding, a plain one loses it", () => {
     const bordered = tag(word(`<a id="a" href="#" style="padding:14px 20px;border:2px solid #800;display:block">x</a>`), 'id="a"');
     expect(bordered).toContain("data-word-box");
-    expect(bordered).toMatch(/padding:\s*14px 20px/);
     expect(bordered).toContain("inline-block");
     expect(tag(word(`<a id="a" href="#" style="padding:14px 20px">x</a>`), 'id="a"')).not.toContain("padding");
+  });
+
+  // A border around running text has one distance from it: the top padding. Real
+  // Outlook Classic, 2026-12-28: SendGrid's 12px 70px button drew 127px wide
+  // (101 of text), colorlib-07's 8px 16px one 117, Carom's 14px 20px one 182.
+  test("a bordered link's side padding is its top padding", () => {
+    const link = (style: string, head = "") =>
+      tag(word(`<a id="a" class="b" href="#" style="${style}">x</a>`, head), 'id="a"');
+    for (const padding of ["12px 70px", "12px 70px 12px 70px", "12px 70px 6px"]) {
+      const out = link(`padding:${padding};border:1px solid #800`);
+      expect(out).toMatch(/padding-left:\s*12px/);
+      expect(out).toMatch(/padding-right:\s*12px/);
+    }
+    const own = link("padding-top:9px;padding-left:40px;border:1px solid #800");
+    expect(own).toMatch(/padding-left:\s*9px/);
+    expect(own).not.toContain("40px");
+    // No border at the sides, nothing to sit against.
+    expect(link("padding:2px 30px;border-bottom:1px solid #800")).not.toMatch(/padding-left/);
+    // A rule in <style> draws the same box as an inline one.
+    const sheet = link("color:red", "<style>.b{padding:8px 16px;border:2px solid #fff}</style>");
+    expect(sheet).toContain("data-word-box");
+    expect(sheet).toMatch(/padding-left:\s*8px/);
+    expect(sheet).not.toContain("padding:0!important");
+    const bare = tag(word(`<a id="a" class="b" href="#">x</a>`, "<style>.b{padding:8px 16px;border:2px solid #fff}</style>"), 'id="a"');
+    expect(bare).toContain("data-word-box");
+    expect(link("color:red", "<style>.b{padding:8px 16px}</style>")).not.toContain("data-word-box");
   });
 
   test("a paragraph loses its margin only at the edge of its container", () => {
@@ -312,6 +337,19 @@ describe("Word box model", () => {
       expect(img(attrs)).toContain("width: auto!important");
       expect(img(attrs)).not.toMatch(/100px|50%|200px|100%/);
     }
+  });
+
+  // AliExpress's logo is written height="auto" … height="40": 166x40 on real
+  // Outlook Classic, where a CSS height alone (Make's logo) is not read
+  // (2026-12-28). An HTML parser keeps the first of the two.
+  test("a size attribute written twice is read where it is a number", () => {
+    const img = (attrs: string) => tag(word(`<img id="t" ${attrs}>`), 'id="t"');
+    expect(img('height="auto" src="x.png?height=9" style="height:40px" height="40"')).toMatch(/height:\s*40px/);
+    expect(img(`width='auto' src="x.png" width=30`)).toMatch(/width:\s*30px/);
+    // Two numbers: the first, as everywhere.
+    expect(img('height="20" src="x.png" height="40"')).toMatch(/height:\s*20px/);
+    // An address that looks like attributes is left alone.
+    expect(img('src="x.png?a= height=auto height=40"')).toContain('src="x.png?a= height=auto height=40"');
   });
 
   test("an image draws no padding, margin, border or spacing of its own (06 c16-c20)", () => {

@@ -264,7 +264,7 @@ function overrideStylesheetRules($: CheerioAPI, faces: Faces): void {
       for (const one of selector.split(",")) {
         for (const el of matchedByWord($, one)) {
           const tag = el.tagName?.toLowerCase();
-          if (hasPadding && (tag === "div" || tag === "p" || tag === "span" || tag === "a"))
+          if (hasPadding && (tag === "div" || tag === "p" || tag === "span" || (tag === "a" && $(el).attr("data-word-box") === undefined)))
             override(el, "padding:0!important");
           if (hasSize && (tag === "div" || tag === "span")) {
             if (props.has("width")) override(el, "width:auto!important");
@@ -406,8 +406,27 @@ const HIDDEN = /display\s*:\s*none|mso-hide\s*:\s*all/i;
 
 /** Everything done to the source string for Word, before the downlevel and strip passes. */
 export function prepareWordSource(html: string): string {
-  return markUnparsedInlines(wordSubstitutes(markHiddenCells(dropWordUnknownColors(wordAutoColor(dropGluedColors(html))))));
+  return readRepeatedSizes(markUnparsedInlines(wordSubstitutes(markHiddenCells(dropWordUnknownColors(wordAutoColor(dropGluedColors(html)))))));
 }
+
+const ATTRIBUTE = /([^\s=>"'/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]*)))?/g;
+/**
+ * Drops an image's width or height that is no number when a later one is: an
+ * HTML parser keeps the first, Word the one it can read. AliExpress's logo,
+ * `height="auto" … height="40"`, drew 40px tall on real Outlook Classic
+ * (2026-12-28).
+ */
+const readRepeatedSizes = (html: string) =>
+  html.replace(/<img\b(?:"[^"]*"|'[^']*'|[^>"'])*>/gi, (img) => {
+    const sizes = [...img.slice(4).matchAll(ATTRIBUTE)].flatMap((m) =>
+      /^(?:width|height)$/i.test(m[1])
+        ? [{ name: m[1].toLowerCase(), at: 4 + m.index, text: m[0], number: /^\s*\d/.test(m[2] ?? m[3] ?? m[4] ?? "") }]
+        : [],
+    );
+    return sizes
+      .filter((s, i) => !s.number && sizes.slice(i + 1).some((later) => later.name === s.name && later.number))
+      .reduceRight((tag, s) => tag.slice(0, s.at) + tag.slice(s.at + s.text.length), img);
+  });
 
 const UNPARSED_MARK = "data-word-unparsed";
 const INLINE_STYLE = new RegExp(String.raw`<(${[...INLINE_TAGS].join("|")})(?=\s)(?=[^>]*?\sstyle\s*=\s*(?:"([^"]*)"|'([^']*)'))`, "gi");
@@ -541,26 +560,31 @@ function wrapLines($: CheerioAPI, item: Element, lines: AnyNode[], style: string
 }
 
 /** A cell's left padding in px, from padding-left or the padding shorthand. */
-function leftPadding(props: Map<string, string>): number {
-  const own = props.get("padding-left");
+const leftPadding = (props: Map<string, string>) => sidePadding(props, "left");
+
+function sidePadding(props: Map<string, string>, side: "left" | "top"): number {
+  const own = props.get(`padding-${side}`);
   if (own !== undefined) return parseFloat(own) || 0;
   const parts = (props.get("padding") ?? "").replace(/!important/i, "").trim().split(/\s+/);
-  const value = parts.length === 4 ? parts[3] : parts.length >= 2 ? parts[1] : parts[0];
+  const value = side === "top" ? parts[0] : parts.length === 4 ? parts[3] : parts.length >= 2 ? parts[1] : parts[0];
   return /^\d+(?:\.\d+)?(?:px)?$/.test(value ?? "") ? parseFloat(value) : 0;
 }
 
+/** Line spacing: local Outlook drew class font-size, line-height, mso-line-height-rule and background as it drew the inline ones (2026-11-04). */
+const SPACING = /^(?:line-height|mso-line-height-rule|mso-line-height-alt|font-size|font|font-family|background|background-color)$/;
+/** A bordered link's box, which a class draws as the inline style does (colorlib-07's tag line, real capture, 2026-12-28). */
+const LINK_BOX = /^(?:padding|border)(?:-(?:top|right|bottom|left))?$/;
+
 /**
- * The line-spacing declarations each element takes from top-level stylesheet
- * rules: local Outlook drew class font-size, line-height, mso-line-height-rule
- * and background as it drew the inline ones (2026-11-04).
+ * The declarations of `wanted` each element takes from top-level stylesheet
+ * rules.
  * ponytail: the last matching rule wins, specificity unweighed.
  */
-const SPACING = /^(?:line-height|mso-line-height-rule|mso-line-height-alt|font-size|font|font-family|background|background-color)$/;
-function sheetSpacing($: CheerioAPI): Map<Element, Map<string, string>> {
+function sheetProps($: CheerioAPI, wanted: RegExp): Map<Element, Map<string, string>> {
   const found = new Map<Element, Map<string, string>>();
   $("style").each((_, block) => {
     for (const { selector, body } of topLevelRules($(block).html() ?? "")) {
-      const rule = [...parseInlineStyle(body.replace(/!important/gi, ""))].filter(([k]) => SPACING.test(k));
+      const rule = [...parseInlineStyle(body.replace(/!important/gi, ""))].filter(([k]) => wanted.test(k));
       if (!rule.length) continue;
       for (const one of selector.split(",")) {
         for (const el of matchedByWord($, one)) {
@@ -576,7 +600,7 @@ function sheetSpacing($: CheerioAPI): Map<Element, Map<string, string>> {
 
 export function applyWordBoxModel($: CheerioAPI): void {
   const faces = declaredFaces($);
-  const sheet = sheetSpacing($);
+  const sheet = sheetProps($, SPACING);
   // An element's spacing: its stylesheet rules under its inline style, with
   // mso-line-height-alt read as the line-height (as the inline pass does).
   const spacingOf = (el: Element) => {
@@ -586,6 +610,13 @@ export function applyWordBoxModel($: CheerioAPI): void {
     if (alt) all.set("line-height", altEm ? `${Number(altEm[1]) * 16}px` : alt);
     return all;
   };
+
+  // Inline from here on, so the pass below draws it as any bordered link.
+  for (const [el, box] of sheetProps($, LINK_BOX)) {
+    if (el.tagName?.toLowerCase() !== "a" || !hasBorder(box)) continue;
+    const all = new Map([...box, ...parseInlineStyle($(el).attr("style") || "")]);
+    $(el).attr("style", serializeStyle(all));
+  }
 
   $("[style]").each((_, node) => {
     const el = node as Element;
@@ -623,6 +654,17 @@ export function applyWordBoxModel($: CheerioAPI): void {
         props.delete("background-color");
         props.delete("background");
         $(el).html(`<span style="background-color:${fill}">${$(el).html()}</span>`);
+      }
+    }
+    // A border around running text sits one distance from it on every side, the
+    // top padding: SendGrid's 12px 70px button drew 127px around 101 of text,
+    // and colorlib-07's 8px 16px and Carom's 14px 20px ones agree (real Outlook
+    // Classic captures, 2026-12-28).
+    if (bordered && tag === "a" && (props.has("border") || props.has("border-left"))) {
+      const space = `${sidePadding(props, "top")}px`;
+      for (const side of ["padding-left", "padding-right"]) {
+        props.delete(side);
+        props.set(side, space);
       }
     }
     // That space sits against a border: with only a border-bottom, padding-top
