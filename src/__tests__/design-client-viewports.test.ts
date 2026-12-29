@@ -210,3 +210,10 @@ describe("fonts a phone lacks", () => {
     expect(draw("outlook-android")).not.toMatch(face);
   });
 });
+
+describe("Outlook Classic", () => {
+  test("the body has no width of its own", () => {
+    const out = shell.prepareIframeHtml(`<body style="width:900px"><p>a</p></body>`, "outlook-windows-legacy", false, false);
+    expect(out).toContain("body{width:auto!important;max-width:none!important}");
+  });
+});

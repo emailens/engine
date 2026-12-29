@@ -1905,7 +1905,10 @@ const WORD_CLOUD_FONTS_STYLE = WORD_CLOUD_FONTS.flatMap(
     ];
   },
 ).join("");
-const WORD_FONT_METRICS_TAG = `<style>${WORD_CLOUD_FONTS_STYLE}${WORD_FONT_METRICS.flatMap(
+// Word gives the body no width of its own: an email on a 900px body sat centred
+// in a wider pane, by its table's align (4 captures, 2026-12-30).
+const WORD_BODY_WIDTH = "body{width:auto!important;max-width:none!important}";
+const WORD_FONT_METRICS_TAG = `<style>${WORD_BODY_WIDTH}${WORD_CLOUD_FONTS_STYLE}${WORD_FONT_METRICS.flatMap(
   ([family, file, ascent, descent, size, bold = size]) =>
     [400, 700].map((weight) => {
       // A wider bold keeps the regular face's line height: the overrides are
