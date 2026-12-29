@@ -1869,6 +1869,9 @@ const WORD_CLOUD_FONTS: [string, string, number, number][] = [
   ["Open Sans", "open-sans", 112.2, 30.7],
   ["DM Sans", "dm-sans", 104.2, 32.5],
   ["IBM Plex Sans", "ibm-plex-sans", 107.8, 28.9],
+  // The same line metrics as the Sans (its hhea and win tables). Office fetched
+  // it for a footer that names it, on two machines (4 captures, 2026-12-30).
+  ["IBM Plex Mono", "ibm-plex-mono", 107.8, 28.9],
   ["Ubuntu", "ubuntu", 98.8, 20],
   ["Source Code Pro", "source-code-pro", 103.6, 28.8],
   ["Raleway", "raleway", 99.4, 24.7],
@@ -1924,19 +1927,19 @@ const WORD_FONT_METRICS_TAG = `<style>${WORD_BODY_WIDTH}${WORD_CLOUD_FONTS_STYLE
 // the worker's Gmail an Arial ruler painted the same pixels as a Roboto one,
 // where Arimo draws it 0.953x as wide (2026-11-04). Yahoo's app does the same;
 // Outlook's draws Arial itself (2026-12-23). Samsung Mail has no capture.
+// Verdana the same: Roboto in both, itself in Outlook's (3 captures, 2026-12-30).
 const DRAWS_ARIAL_AS_ROBOTO = new Set(["gmail-android", "yahoo-mail-android"]);
 const ANDROID_FONTS_TAG = `<style>${[
   "Arial",
   "Helvetica",
   "Helvetica Neue",
+  "Verdana",
 ]
-// Verdana the same: Roboto in both, itself in Outlook's (3 captures, 2026-12-30).
   .flatMap((family) =>
     [400, 700].flatMap((weight) =>
       [false, true].map((italic) => fontFace(family, "roboto", weight, italic)),
     ),
   )
-  "Verdana",
   .join("")}</style>`;
 
 const HTML_ESCAPES: Record<string, string> = {

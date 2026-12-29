@@ -212,8 +212,9 @@ describe("fonts a phone lacks", () => {
 });
 
 describe("Outlook Classic", () => {
-  test("the body has no width of its own", () => {
+  test("the body has no width of its own, and IBM Plex Mono is drawn", () => {
     const out = shell.prepareIframeHtml(`<body style="width:900px"><p>a</p></body>`, "outlook-windows-legacy", false, false);
     expect(out).toContain("body{width:auto!important;max-width:none!important}");
+    expect(out).toContain("ibm-plex-mono-400.woff2");
   });
 });
