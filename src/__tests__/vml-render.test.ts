@@ -368,6 +368,22 @@ describe("vmlToCss: a nested shape renders the way Outlook renders it", () => {
     expect(out).toContain('data-vml-outlook="label-dropped"');
   });
 
+  test("the text in the container goes, and the inner shape is left at its start", () => {
+    // Outlook Classic on two machines, one email, 2026-12-30: a heading, a
+    // paragraph and a centred button in a v:rect. Only the button was drawn,
+    // blank, at the container's left edge.
+    const out = render(`<!--[if mso]><v:rect style="width:600px;height:300px;"><v:textbox><![endif]-->
+      <table><tr><td align="center"><h1>HEADING</h1>
+      <!--[if mso]><v:roundrect style="width:200px;height:40px;" fillcolor="#333333"><center>INNER</center></v:roundrect><![endif]-->
+      <p>PARAGRAPH</p></td></tr></table>
+      <!--[if mso]></v:textbox></v:rect><![endif]--><p>AFTER</p>`);
+    expect(out).not.toContain("HEADING");
+    expect(out).not.toContain("PARAGRAPH");
+    expect(out).not.toContain('align="center"');
+    expect(out).toContain("#333333");
+    expect(out).toContain("AFTER");
+  });
+
   test("a shape after the nested one loses its label too", () => {
     // The effect with the best evidence: byte-identical probes either side of
     // one nested shape, the one before rendering its labels and the one after

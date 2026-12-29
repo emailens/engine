@@ -26,7 +26,8 @@ import type { AnyNode, Element } from "domhandler";
  * picture wrong in a third way. That argument does not survive contact with
  * the specific effects:
  *
- *   - the container's fill and geometry disappear    -> drop the box. Exact.
+ *   - the container disappears with the text in it   -> drop both, keep the
+ *                                                       inner shape. Exact.
  *   - VML shapes further down stop drawing text      -> blank their labels.
  *                                                       Exact, and scoped to
  *                                                       shapes we created.
@@ -591,9 +592,10 @@ export function vmlToCss(html: string): string {
       // Outlook does not draw a shape containing another shape: the
       // container's fill and geometry disappear and the inner shape is left
       // stranded. Confirmed on Outlook Classic in T1a and T1c. Emulated rather
-      // than approximated, because "drop the box" is precisely what was
-      // observed and needs no distortion of the surrounding layout: the
-      // children stay exactly where they were, minus the frame around them.
+      // than approximated: the box goes with the text in it, and the
+      // inner shape is drawn at the container's start. This kept the text until
+      // 2026-12-30, when one email's captures on two machines had none of it;
+      // T1a and T1c had recorded the container as gone too.
       //
       // Detection rides on pass order: roundrect is translated above, so a
       // shape nested here already carries `data-vml`. That covers
@@ -601,7 +603,8 @@ export function vmlToCss(html: string): string {
       // MJML-shaped email produces. Exotic nesting is left to `checkVml`,
       // which reads tag sequences rather than depending on this order.
       if (/data-vml="/.test(content)) {
-        return `<div data-vml="rect" data-vml-outlook="container-dropped">${content}</div>`;
+        const stranded = content.match(/<div data-vml="[^>]*>[\s\S]*?<\/div>/gi) ?? [];
+        return `<div data-vml="rect" data-vml-outlook="container-dropped" align="left">${stranded.join("")}</div>`;
       }
       return `<div data-vml="rect" style="${background}${box}">${content}</div>`;
     },
