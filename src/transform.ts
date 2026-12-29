@@ -936,10 +936,10 @@ const CLIENT_CONFIGS: Record<string, ClientTransformConfig> = {
     // An inline font-family naming a quoted font is dropped whole; <style>
     // keeps it (2026-10-28, analyze.ts step 7).
     valueStrips: [{ prop: "font-family", pattern: /['"]/ }],
+    dropInlineBackgroundImage: YAHOO_QUOTED_BACKGROUND,
     // A radial-gradient button drew as its flat background-color, inline and
     // from <style> alike (real-device capture of preview J9vFS4nm_LGl,
     // 2026-10-30). Linear goes the same way, inline and from <style> (probe
-    dropInlineBackgroundImage: YAHOO_QUOTED_BACKGROUND,
     // sheets 20 and 21, 2026-11-08); caniemail agrees on both.
     dropValues: GRADIENT,
     // Real Yahoo web drew foodpanda's `url(...) center / cover` logos at their
@@ -972,13 +972,13 @@ const CLIENT_CONFIGS: Record<string, ClientTransformConfig> = {
     // Both gradients dropped inline (probe sheet 20, 2026-11-08). <style> is
     // taken from Yahoo web.
     dropValues: GRADIENT,
-    strippedProperties: YAHOO_STRIPPED,
-    stripMode: "strip",
-    inlineAndStripStyles: false,
     // As on the web: a button in 'IBM Plex Mono','Courier New',monospace drew
     // in Roboto (4 captures, 2026-12-30).
     valueStrips: [{ prop: "font-family", pattern: /['"]/ }],
     dropInlineBackgroundImage: YAHOO_QUOTED_BACKGROUND,
+    strippedProperties: YAHOO_STRIPPED,
+    stripMode: "strip",
+    inlineAndStripStyles: false,
     stripExternalStylesheets: false,
     stripForms: false,
     stripSvg: false,
