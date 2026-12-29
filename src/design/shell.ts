@@ -144,8 +144,10 @@ export const CLIENT_VIEWPORTS: Record<string, ClientViewport> = {
   // that) while the preview drew them as a desktop client. Same device sizes as
   // their platform siblings above: there is nothing Yahoo-specific about the
   // hardware.
+  // The message view, not the 412px screen: 1038 of 1080 px at 2.625 in all 16
+  // stored captures, the email 8px in from each side (2026-12-30).
   "yahoo-mail-android": {
-    width: 412,
+    width: 396,
     height: 915,
     deviceScaleFactor: 2,
     isMobile: true,
@@ -359,7 +361,7 @@ export const CLIENT_SHELLS: Record<string, ClientShell> = {
     fontFamily: "Roboto, sans-serif",
     paneBg: "#ffffff",
     paneBgDark: "#121212",
-    paddingX: 16,
+    paddingX: 8,
     paddingY: 0,
     // Same wrapper margin collapse as Yahoo on the web: it is the same renderer.
     extraCss: "margin:0;",
@@ -527,6 +529,16 @@ function sidePadding(clientId: string, paddingX: number): number {
   );
 }
 
+// Such a phone lays its margins around the shrunk email: as wide as ever on
+// the screen, so wider in the email's own pixels. A preview frame laid out
+// wider than the phone grows them by vw, a shrunk page by --shrink.
+function marginRule(clientId: string): string {
+  const margin = keptMargin(clientId);
+  if (!margin) return "";
+  const vw = (margin / CLIENT_VIEWPORTS[clientId].width) * 100;
+  return `padding-inline:calc(max(${margin}px,${vw}vw)/var(--shrink,1));`;
+}
+
 /**
  * Build the wrapping style tag for screenshot capture.
  * Injects the client-specific shell (font, padding, background, container constraints)
@@ -569,7 +581,7 @@ ${rootRule}
 html,body{margin:0!important;padding:0!important;background:${bg}!important}
 .emailens-shell{
   ${authoredFont ? "" : `font-family:${shell.fontFamily};`}
-  padding:${shell.paddingY}px ${paddingX}px;
+  padding:${shell.paddingY}px ${paddingX}px;${marginRule(clientId)}
   ${columnBg}
   ${maxWidthRule}
   width:100%;
@@ -1528,23 +1540,36 @@ const OVERFLOW_TOLERANCE_PX = 2;
 // shrank less, WebView text autosizing; not modelled). Yahoo Mail Android,
 // worker test device probes (2026-11-06): the same, text shrunk evenly. Outlook
 // Android, same probes, same day: the same.
-// iPhone apps are assumed, not probed: Gmail, Outlook and Yahoo iOS behave like
-// their Android apps. Apple Mail iOS is the exception: it shrinks only an email
-// without x-apple-disable-message-reformatting, which templates commonly carry,
-// and then an overflow scrolls.
-// ponytail: Apple Mail is kept as a scroll for every email; read the meta from
-// the HTML if that call matters.
-const KEEPS_OVERFLOW = new Set(["apple-mail-ios"]);
-const zoomsOutOverflow = (clientId: string) =>
-  (CLIENT_VIEWPORTS[clientId] ?? DEFAULT_VIEWPORT).isMobile === true &&
-  !KEEPS_OVERFLOW.has(clientId);
+// Apple Mail on iPhone, 6 captures of three emails 650 and 900px wide
+// (2026-12-30): the same, with x-apple-disable-message-reformatting or without.
+// Gmail and Outlook on iPhone, the 900px ones: the same. Yahoo iOS is assumed.
+
+// Phones that keep the page margins at full size around a shrunk email.
+// Captures of 600 to 900px emails: Gmail Android 16px, Gmail iPhone 24px,
+// Outlook 16px on both, at each side as on an email that fits (2026-12-30).
+// Yahoo Android's margin shrinks with the email; the rest are not measured.
+const KEEPS_MARGIN = new Set([
+  "gmail-android",
+  "gmail-ios",
+  "outlook-android",
+  "outlook-ios",
+]);
+const keptMargin = (clientId: string | null | undefined) =>
+  clientId && KEEPS_MARGIN.has(clientId) ? CLIENT_SHELLS[clientId].paddingX : 0;
+
+// The smallest a client draws an email. Yahoo Android showed a 900px email at
+// 0.543 in 4 captures of two emails, cut on the right, and 600px ones whole at
+// 0.63: what is wider than this layout scrolls sideways (2026-12-30).
+const MIN_ZOOM: Record<string, number> = { "yahoo-mail-android": 0.543 };
+const widestLayout = (clientId: string, width: number) =>
+  MIN_ZOOM[clientId] ? Math.round(width / MIN_ZOOM[clientId]) : Infinity;
 
 /**
  * How a mobile client fits an email to its screen. `layoutWidth` is the width
  * the email is laid out at before any measurement (getEffectiveWidth); past
  * the screen, the page is shrunk as a whole. `measuredWidth` is the content
- * width a real layout reported: it widens that shrink, and for a client in
- * zoomsOutOverflow it can start one.
+ * width a real layout reported, from the left edge with its margin: it widens
+ * that shrink, or starts one. `naturalWidth` holds the margins on both sides.
  */
 export function mobileShrink(
   clientId: string,
@@ -1554,11 +1579,16 @@ export function mobileShrink(
   const vp = CLIENT_VIEWPORTS[clientId] ?? DEFAULT_VIEWPORT;
   const measured = measuredWidth ?? 0;
   const overflows = measured > vp.width + OVERFLOW_TOLERANCE_PX;
-  const shrinks =
-    vp.isMobile &&
-    (layoutWidth > vp.width || (overflows && zoomsOutOverflow(clientId)));
-  if (!shrinks) return { naturalWidth: vp.width, scale: 1 };
-  const naturalWidth = Math.max(layoutWidth, measured);
+  if (!vp.isMobile || (layoutWidth <= vp.width && !overflows))
+    return { naturalWidth: vp.width, scale: 1 };
+  const margin = keptMargin(clientId);
+  const needed = margin
+    ? Math.round((vp.width * (measured - margin)) / (vp.width - 2 * margin))
+    : measured;
+  const naturalWidth = Math.min(
+    Math.max(layoutWidth, needed),
+    widestLayout(clientId, vp.width),
+  );
   return { naturalWidth, scale: vp.width / naturalWidth };
 }
 
@@ -1593,7 +1623,22 @@ export function paneFit(
 /** The shell style that lays the email out at `naturalWidth` and shrinks it. */
 export function shrinkToFitStyle(naturalWidth: number, scale: number): string {
   if (scale === 1) return "";
-  return `<style>.emailens-shell{width:${naturalWidth}px!important;max-width:${naturalWidth}px!important;transform:scale(${scale});transform-origin:top left;}</style>`;
+  return `<style>.emailens-shell{width:${naturalWidth}px!important;max-width:${naturalWidth}px!important;--shrink:${scale};transform:scale(${scale});transform-origin:top left;}</style>`;
+}
+
+/**
+ * The style that fits an email's page to its phone, "" when it fits as it is.
+ * `html` is what prepareIframeHtml was given, `measuredWidth` how wide its
+ * page, laid out at the phone's width and not scaled, came out.
+ */
+export function fitStyle(
+  clientId: string,
+  html: string,
+  measuredWidth: number,
+): string {
+  const layoutWidth = getEffectiveWidth(clientId, html);
+  const fit = mobileShrink(clientId, layoutWidth, measuredWidth);
+  return shrinkToFitStyle(fit.naturalWidth, fit.scale);
 }
 
 export interface MeasuredOverflow {
@@ -1621,11 +1666,17 @@ export interface MeasuredOverflow {
  * email. Measured against a modelled 393px device width, that reads as a
  * 570px overflow when the reader simply sees a smaller page.
  */
-/** What content past the pane does in this client: shrink or scroll. */
-export function overflowConsequence(clientId: string): string {
-  return zoomsOutOverflow(clientId)
-    ? "this client shrinks the whole email to fit and every line of text gets smaller."
-    : "the email scrolls horizontally.";
+/** What content `emailWidth` wide does past this client's pane: shrink or scroll. */
+export function overflowConsequence(
+  clientId: string,
+  emailWidth = 0,
+): string {
+  const vp = CLIENT_VIEWPORTS[clientId] ?? DEFAULT_VIEWPORT;
+  if (!vp.isMobile) return "the email scrolls horizontally.";
+  const widest = widestLayout(clientId, vp.width);
+  return emailWidth > widest
+    ? `this client shrinks the email to ${Math.round(MIN_ZOOM[clientId] * 100)}%, no further, and the rest is cut off on the right until the reader scrolls sideways.`
+    : "this client shrinks the whole email to fit and every line of text gets smaller.";
 }
 
 export function measuredOverflow(
@@ -1644,7 +1695,7 @@ export function measuredOverflow(
     message:
       `Content renders ${Math.round(emailWidth)}px wide but this client gives it ` +
       `${Math.round(renderWidth)}px , ${overflowBy}px past the edge, so ` +
-      overflowConsequence(clientId),
+      overflowConsequence(clientId, emailWidth),
   };
 }
 

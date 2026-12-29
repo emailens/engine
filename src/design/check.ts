@@ -10,10 +10,9 @@ import { hasDesign, type Kept, keptOf, type Verdict, verdictOf } from "./kept";
 import { aligned, type Gap, type Gray, measureGap } from "./gap";
 import { designDoc, emailWidth, frameOf, releaseImages, viewOf } from "./page";
 import {
-  mobileShrink,
+  fitStyle,
   prepareIframeHtml,
   prepareWordSource,
-  shrinkToFitStyle,
 } from "./shell";
 
 /**
@@ -252,17 +251,17 @@ async function drawSim(
 ) {
   const sim = await open(
     browser,
-    prepareIframeHtml(transformed, clientId, false, false, { scaleToFit: true }),
+    prepareIframeHtml(transformed, clientId, false, false),
     width,
     sharp ? 2 : 1,
     assets,
   );
   try {
     const drawn = (await sim.page.evaluate(`(${emailWidth})(document)`)) as number;
-    const fit = mobileShrink(clientId, width, drawn);
-    if (fit.scale !== 1)
+    const fit = fitStyle(clientId, transformed, drawn);
+    if (fit)
       await sim.page.evaluate(
-        `document.head.insertAdjacentHTML("beforeend", ${JSON.stringify(shrinkToFitStyle(fit.naturalWidth, fit.scale))})`,
+        `document.head.insertAdjacentHTML("beforeend", ${JSON.stringify(fit)})`,
       );
     const root = `(document.querySelector(".emailens-shell") ?? document.body)`;
     const nodes = (await sim.page.evaluate(`(${dumpDom})(${root})`)) as DomNode[];

@@ -154,8 +154,41 @@ describe("phone message views, as measured on real captures", () => {
 // and no viewport meta fills the phone, it is not a shrunk 640px page.
 test("Yahoo and Outlook on Android lay every email out at the screen", () => {
   const fluid = "<table width='100%'><tr><td>a</td></tr></table>";
-  expect(shell.getEffectiveWidth("yahoo-mail-android", fluid)).toBe(412);
+  expect(shell.getEffectiveWidth("yahoo-mail-android", fluid)).toBe(396);
   expect(shell.getEffectiveWidth("outlook-android", fluid)).toBe(412);
   expect(shell.getEffectiveWidth("gmail-ios", fluid)).toBe(640);
-  expect(shell.mobileShrink("outlook-android", 412, 600).naturalWidth).toBe(600);
+  expect(shell.mobileShrink("outlook-android", 412, 600).naturalWidth).toBe(633);
+});
+
+// The app's mobile-render-model.test.ts names the captures behind the rest
+// (2026-12-30, emails 600 to 900px wide).
+describe("a too-wide email on a phone", () => {
+  test.each([
+    ["gmail-android", 396, 16],
+    ["gmail-ios", 402, 24],
+    ["outlook-ios", 402, 16],
+    ["outlook-android", 412, 16],
+  ])("%s keeps its margins at full size", (client, screen, margin) => {
+    const { naturalWidth, scale } = shell.mobileShrink(client, screen, margin + 900);
+    expect(naturalWidth * scale).toBeCloseTo(screen, 5);
+    expect(900 * scale).toBeCloseTo(screen - 2 * margin, 0);
+    expect(shell.shrinkToFitStyle(naturalWidth, scale)).toContain(`--shrink:${scale};`);
+  });
+
+  test("Apple Mail on iPhone shows it whole", () => {
+    expect(shell.mobileShrink("apple-mail-ios", 402, 900)).toEqual({ naturalWidth: 900, scale: 402 / 900 });
+  });
+
+  test("Yahoo on Android stops at 0.543 and cuts the right", () => {
+    expect(shell.mobileShrink("yahoo-mail-android", 396, 908).scale).toBeCloseTo(0.543, 3);
+    expect(shell.mobileShrink("yahoo-mail-android", 396, 658).naturalWidth).toBe(658);
+  });
+
+  test("fitStyle: one with no media query starts from 640, one that fits has no style", () => {
+    const fixed = '<table width="600"><tr><td>a</td></tr></table>';
+    const fluid = '<meta name="viewport" content="width=device-width"><style>@media (max-width:600px){td{width:100%}}</style><p>a</p>';
+    expect(shell.fitStyle("apple-mail-ios", fixed, 402)).toContain("width:640px");
+    expect(shell.fitStyle("apple-mail-ios", fixed, 900)).toContain("width:900px");
+    expect(shell.fitStyle("apple-mail-ios", fluid, 402)).toBe("");
+  });
 });

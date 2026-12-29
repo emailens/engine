@@ -32,6 +32,7 @@ export { designDoc, emailWidth, frameOf, releaseImages, viewOf } from "./page";
 export {
   CLIENT_VIEWPORTS,
   type ClientViewport,
+  fitStyle,
   mobileShrink,
   prepareIframeHtml,
   prepareWordSource,
