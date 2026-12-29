@@ -616,12 +616,20 @@ describe("a table in a list item in Word", () => {
 });
 
 describe("a font the reader does not have, with no fallback", () => {
-  test("draws in Cambria; a stack, a generic family and an inherited one are left alone (30 c29, c42-c62)", () => {
+  test("draws in Cambria; a stack and a generic family are left alone (30 c29, c42-c62)", () => {
     expect(tag(word(`<span id="t" style="font-family:Graphik">x</span>`), 'id="t"')).toMatch(/font-family:\s*Graphik,\s*Cambria/);
     // An empty name is no name: Microsoft Ads' button label came out sans (real capture).
     expect(tag(word(`<span id="t" style="color:red;font-family:''">x</span>`), 'id="t"')).not.toContain("font-family");
-    for (const family of ["Graphik,Arial", "serif", "inherit"])
+    for (const family of ["Graphik,Arial", "serif"])
       expect(tag(word(`<span id="t" style="font-family:${family}">x</span>`), 'id="t"')).not.toContain("Cambria");
+  });
+
+  // Footer links styled font-family:inherit in a monospace cell drew in Cambria,
+  // the text beside them in the cell's face: Outlook Classic on two machines,
+  // two emails, 5 captures (2026-12-30). Word reads the keyword as a font's name.
+  test("so does font-family:inherit", () => {
+    const link = word(`<p style="font-family:'Courier New',monospace"><a id="t" style="font-family:inherit">x</a></p>`);
+    expect(tag(link, 'id="t"')).toMatch(/font-family:\s*Cambria/);
   });
 });
 

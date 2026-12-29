@@ -741,6 +741,10 @@ export function applyWordBoxModel($: CheerioAPI): void {
     // as a fallback, so a face that is installed still draws.
     const alone = props.get("font-family") ?? "";
     if (/^\s*(?:''|"")\s*$/.test(alone)) props.delete("font-family");
+    // `inherit` is one more unknown name to Word: links that asked for their
+    // cell's monospace drew in Cambria (5 captures, 2026-12-30). The one this
+    // module writes for a cancelled `*` rule is !important.
+    else if (/^\s*inherit\s*$/i.test(alone)) props.set("font-family", "Cambria,serif");
     else if (alone && !alone.includes(",") && !/^\s*(?:sans-serif|serif|monospace|cursive|fantasy|inherit|initial|unset|revert)\b/i.test(alone))
       props.set("font-family", alone.replace(/\s*(!important)?\s*$/i, ",Cambria$1"));
     // A generic family on the body or a cell reaches the text as Word's default:
