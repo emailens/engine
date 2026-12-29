@@ -265,7 +265,7 @@ async function drawSim(
       );
     const root = `(document.querySelector(".emailens-shell") ?? document.body)`;
     const nodes = (await sim.page.evaluate(`(${dumpDom})(${root})`)) as DomNode[];
-    const frame = (await sim.page.evaluate(`(${frameOf})(${root})`)) as { width: number; zoom: number };
+    const frame = (await sim.page.evaluate(`(${frameOf})(${root})`)) as ReturnType<typeof frameOf>;
     const png = sharp ? await shoot(sim.page, width) : null;
     return { nodes, frame, png };
   } finally {
@@ -318,7 +318,7 @@ async function checkOne(
   const { width } = viewOf(clientId);
   const sharp = await loadSharp();
   const sim = await drawSim(browser, transformed, clientId, width, sharp, assets);
-  const { doc, fits } = designDoc(html, clientId, sim.frame.width);
+  const { doc, fits } = designDoc(html, clientId, sim.frame.width, sim.frame.gutter);
   // Shots at 2x, as the app's server check takes them; 1x when not shot.
   const design = await open(browser, doc, width, sharp ? 2 : 1, assets);
   try {

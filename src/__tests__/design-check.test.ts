@@ -56,6 +56,20 @@ describe("checkDesign", () => {
     expect(r?.reasons[0]).toContain("line height");
   }, 60_000);
 
+  // Gmail on iPhone shrinks a 600px email and keeps its margins full size
+  // around it. The design was laid out in thinner ones, and what the phone
+  // keeps read as changed (43 of 1,671 stored checks, 2026-12-30).
+  test("a wide email Gmail on iPhone shrinks whole keeps its design", async () => {
+    const bar = `<td width="80" style="background:#1d4ed8;height:120px;font-size:0">&nbsp;</td>`;
+    const row = `<tr>${bar}<td style="height:120px;font-size:0">&nbsp;</td>${bar}</tr>`;
+    const wide = page(
+      `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:0">${row.repeat(3)}<tr><td colspan="3"><div style="width:600px;color:#111111;font-size:28px;line-height:40px">Your order has shipped</div></td></tr></table>`,
+    );
+    const r = await checkDesign(browser, wide, "gmail-ios");
+    expect(r?.verdict).toBe("kept");
+    expect(r?.diff).toBeLessThan(0.01);
+  }, 60_000);
+
   test("an uncompiled source has no design to compare", async () => {
     expect(await checkDesign(browser, "<mjml><mj-body></mj-body></mjml>", "gmail-web")).toBeNull();
   });

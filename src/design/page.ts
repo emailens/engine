@@ -35,7 +35,7 @@ const mediaAnswered = (html: string, width: number) =>
 
 /**
  * The design itself: `html` as a plain web page in the frame the sim gave it
- * (`frameWidth`, from frameOf), at the client's window width, and nothing
+ * (`frameWidth` and `gutter`, from frameOf), at the client's window width, and nothing
  * else of the client: no colours or rewrites. Media queries see the
  * client's window, as in the sim; the email column gets the width the sim
  * laid it out at. Guessing the frame instead failed three ways (2026-11-10):
@@ -50,19 +50,21 @@ const mediaAnswered = (html: string, width: number) =>
  *
  * `fits`: the sim fits images to their column there; run releaseImages.
  */
-export function designDoc(html: string, client: string, frameWidth: number) {
-  // The sim's gutters (its shell padding) inside that width: the frame, not
-  // a change to the design.
+export function designDoc(
+  html: string,
+  client: string,
+  frameWidth: number,
+  gutter: number,
+) {
+  // The sim's gutters inside that width: the frame, not a change to the design.
   const shellStyle = buildShellStyle(client, "light", false);
-  const shell = /\.emailens-shell\{([^}]*)\}/.exec(shellStyle)?.[1] ?? "";
-  const gutter = /padding:\s*\S+\s+(\d+px)/.exec(shell)?.[1] ?? "0px";
   const fits = /\.emailens-shell img\{/.test(shellStyle);
   // :root and !important: Cerberus's own html{width:100%!important} beat a
   // plain html rule and laid the design out at the phone's width.
   const { mediaWidth } = viewOf(client);
   const doc = injectStyleIntoHtml(
     mediaWidth ? mediaAnswered(html, mediaWidth) : html,
-    `<style>${FONT_FACE_STYLE}html,body{margin:0!important}:root{box-sizing:border-box!important;width:${frameWidth}px!important;padding:0 ${gutter}!important}${fits ? "img{max-width:100%;height:auto}" : ""}</style>`,
+    `<style>${FONT_FACE_STYLE}html,body{margin:0!important}:root{box-sizing:border-box!important;width:${frameWidth}px!important;padding:0 ${gutter}px!important}${fits ? "img{max-width:100%;height:auto}" : ""}</style>`,
   );
   return { doc, fits };
 }
@@ -101,9 +103,15 @@ export function emailWidth(doc: Document) {
 /**
  * In the sim's page: the frame it gave the email, the email column's
  * laid-out width (gutters included) and how far it zoomed it
- * (shrinkToFitStyle's transform), drawn over laid-out width.
+ * (shrinkToFitStyle's transform), drawn over laid-out width. `gutter` is the
+ * margin it drew, not the shell's own: a phone that shrinks an email and not
+ * its margins widens them in the email's pixels.
  */
 export function frameOf(root: Element) {
   const width = (root as HTMLElement).offsetWidth || 1;
-  return { width, zoom: root.getBoundingClientRect().width / width };
+  return {
+    width,
+    zoom: root.getBoundingClientRect().width / width,
+    gutter: Number.parseFloat(getComputedStyle(root).paddingLeft) || 0,
+  };
 }

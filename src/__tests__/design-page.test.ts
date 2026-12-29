@@ -7,7 +7,7 @@ const email = (query: string) =>
   `<html><head><style>@media ${query}{.c{width:100%!important}}</style></head><body><div class="c">x</div></body></html>`;
 /** The media queries left in the design's page, the fonts' own CSS aside. */
 const queries = (query: string, client: string) =>
-  designDoc(email(query), client, 620).doc.match(/@media[^{]*/g);
+  designDoc(email(query), client, 620, 0).doc.match(/@media[^{]*/g);
 
 // New Outlook shows the email in a 620px pane of a wider window, and @media
 // reads the window. The design was drawn mobile there, and what the client
@@ -53,7 +53,7 @@ describe("designDoc: media queries see the client's window, not its pane", () =>
   });
   test("only stylesheets are read, not the email's text", () => {
     const html = "<p>@media (max-width:640px){}</p>";
-    expect(designDoc(html, "outlook-windows", 620).doc).toContain(html);
+    expect(designDoc(html, "outlook-windows", 620, 0).doc).toContain(html);
   });
 });
 
