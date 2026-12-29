@@ -1,0 +1,40 @@
+import { describe, expect, test } from "bun:test";
+import { transformForClient } from "../index";
+
+// Real Yahoo Mail, web and Android, 2026-12-30: a span over a picture hid its
+// text with an inline background-image, and the text showed, in 4 captures of
+// each. Yahoo web's own DOM gives `background-image: none` for the same
+// declaration in a public email (fidelity bench, 2026-11-09).
+const cover = (value: string) =>
+  `<span style="display:block;color:#111;background-image:${value}">Text under a picture</span>`;
+const QUOTED = cover("url('https://x.test/a.png')");
+
+describe.each(["yahoo-mail", "yahoo-mail-android"])("%s", (client) => {
+  const run = (html: string) => transformForClient(html, client);
+
+  test("drops an inline background-image with a quoted url, and says so", () => {
+    const { html, warnings } = run(QUOTED);
+    expect(html).not.toContain("a.png");
+    expect(html).toMatch(/color:\s*#111/);
+    expect(
+      warnings.some((w) => w.property === "background-image" && /background attribute/.test(w.message)),
+    ).toBe(true);
+  });
+
+  test("paints a background attribute, whose cell also names it inline", () => {
+    const { html } = run(
+      `<table><tr><td background="https://x.test/b.png" style="background-image:url('https://x.test/b.png')">x</td></tr></table>`,
+    );
+    expect(html).toContain('background="https://x.test/b.png"');
+    expect(html).not.toContain("url(");
+  });
+
+  test("keeps the background shorthand", () => {
+    expect(run(`<p style="background: url('https://x.test/c.png') no-repeat">x</p>`).html).toContain("c.png");
+  });
+
+});
+
+test("Gmail keeps the picture", () => {
+  expect(transformForClient(QUOTED, "gmail-web").html).toContain("a.png");
+});

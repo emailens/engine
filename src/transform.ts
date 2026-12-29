@@ -385,8 +385,9 @@ interface ClientTransformConfig {
    *  keeps them: `width:0;width:calc(...)` renders 0 wide, not full width. */
   dropValues?: RegExp;
   /** Values the client drops from a `background-image` written inline, but not
-   *  from one in a <style> rule. Applied before the rules are inlined. */
-  dropInlineBackgroundImage?: RegExp;
+   *  from one in a <style> rule. Applied before the rules are inlined.
+   *  `why` completes "<client> drops". */
+  dropInlineBackgroundImage?: { value: RegExp; why: string };
   /** The client ignores background-size, as a property and as the `/ size`
    *  part of a background shorthand, and paints the image at its own size. */
   dropBackgroundSize?: boolean;
@@ -680,6 +681,15 @@ const TEXT_FILL = /^-webkit-text-fill-color$/i;
 // <style>, so it may be the account's kind: not modelled.
 const TEXT_FILL_AND_SMALL_CAPS = /^(?:-webkit-text-fill-color|font-variant-caps)$/i;
 const GRADIENT = /(?:linear|radial)-gradient\(/i;
+// Yahoo drops an inline `background-image:url('...')`, web and Android alike:
+// text a client was meant to hide under that picture showed in 4 captures of
+// each (2026-12-30), and AliExpress's 600x64 cell computed `none` in Yahoo web,
+// its url in Gmail and Proton (fidelity bench, 2026-11-09). A `background`
+// attribute paints. A url without quotes has no capture and is kept.
+const YAHOO_QUOTED_BACKGROUND = {
+  value: /url\(\s*['"]/i,
+  why: "an inline background-image whose url is in quotes. Set the picture with the background attribute of the table or cell.",
+};
 const YAHOO_IOS_STRIPPED = new Set([...YAHOO_STRIPPED, "opacity"]);
 // Real Yahoo web drops box-shadow (0 of 6 kept, fidelity bench 2026-11-09).
 // It drops the flex item sizing (`flex`, `flex-basis`) and keeps display:flex
@@ -743,7 +753,10 @@ const CLIENT_CONFIGS: Record<string, ClientTransformConfig> = {
     // The app draws a linear-gradient in the `background` shorthand and drops
     // one in an inline `background-image` (probe sheet 29, 2026-12-17; caniemail
     // note 3 says the same). Radial is unmeasured and keeps the old strip.
-    dropInlineBackgroundImage: /linear-gradient\(/i,
+    dropInlineBackgroundImage: {
+      value: /linear-gradient\(/i,
+      why: "a gradient in an inline background-image. Write it in the background shorthand.",
+    },
     inlineAndStripStyles: true,
     stripExternalStylesheets: true,
     stripForms: true,
@@ -923,6 +936,7 @@ const CLIENT_CONFIGS: Record<string, ClientTransformConfig> = {
     // A radial-gradient button drew as its flat background-color, inline and
     // from <style> alike (real-device capture of preview J9vFS4nm_LGl,
     // 2026-10-30). Linear goes the same way, inline and from <style> (probe
+    dropInlineBackgroundImage: YAHOO_QUOTED_BACKGROUND,
     // sheets 20 and 21, 2026-11-08); caniemail agrees on both.
     dropValues: GRADIENT,
     // Real Yahoo web drew foodpanda's `url(...) center / cover` logos at their
@@ -1436,12 +1450,13 @@ function applyTransformDom(
 
   // 1a'. Inline background images the client drops, before a <style> rule's
   // own is inlined among them.
-  if (config.dropInlineBackgroundImage && dropInlineBackgroundImages($, config.dropInlineBackgroundImage)) {
+  const inlineBackground = config.dropInlineBackgroundImage;
+  if (inlineBackground && dropInlineBackgroundImages($, inlineBackground.value)) {
     warnings.push(makeWarning({
       severity: "warning",
       client: clientId,
       property: "background-image",
-      message: `${clientId} drops a gradient in an inline background-image. Write it in the background shorthand.`,
+      message: `${clientId} drops ${inlineBackground.why}`,
     }, "background-image", clientId, framework));
   }
 
