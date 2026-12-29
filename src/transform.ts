@@ -972,6 +972,10 @@ const CLIENT_CONFIGS: Record<string, ClientTransformConfig> = {
     strippedProperties: YAHOO_STRIPPED,
     stripMode: "strip",
     inlineAndStripStyles: false,
+    // As on the web: a button in 'IBM Plex Mono','Courier New',monospace drew
+    // in Roboto (4 captures, 2026-12-30).
+    valueStrips: [{ prop: "font-family", pattern: /['"]/ }],
+    dropInlineBackgroundImage: YAHOO_QUOTED_BACKGROUND,
     stripExternalStylesheets: false,
     stripForms: false,
     stripSvg: false,

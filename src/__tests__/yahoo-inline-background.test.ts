@@ -33,6 +33,11 @@ describe.each(["yahoo-mail", "yahoo-mail-android"])("%s", (client) => {
     expect(run(`<p style="background: url('https://x.test/c.png') no-repeat">x</p>`).html).toContain("c.png");
   });
 
+  // The same captures: a button in a quoted monospace stack drew in Yahoo's font.
+  test("drops an inline font stack that quotes a name", () => {
+    expect(run(`<a style="font-family:'Courier New',monospace">x</a>`).html).not.toContain("font-family");
+    expect(run(`<a style="font-family:Arial,sans-serif">x</a>`).html).toContain("Arial");
+  });
 });
 
 test("Gmail keeps the picture", () => {
