@@ -192,3 +192,21 @@ describe("a too-wide email on a phone", () => {
     expect(shell.fitStyle("apple-mail-ios", fluid, 402)).toBe("");
   });
 });
+
+describe("fonts a phone lacks", () => {
+  const draw = (client: string) =>
+    shell.prepareIframeHtml(`<p style="font-family:Anton,Impact,'Arial Narrow',Consolas,Menlo,Arial">a</p>`, client, false, false);
+  const stack = (client: string) => /<p style="font-family:([^"]*)"/.exec(draw(client))?.[1];
+  test("Gmail and Yahoo fall through Impact, Outlook has it", () => {
+    expect(stack("gmail-android")).toBe("Anton,Arial");
+    expect(stack("yahoo-mail-android")).toBe("Anton,Arial");
+    expect(stack("gmail-ios")).toBe("Anton,Menlo,Arial");
+    expect(stack("outlook-ios")).toContain("Impact");
+    expect(stack("outlook-android")).toContain("Impact");
+  });
+  test("Verdana is Roboto on Android, but not in Outlook", () => {
+    const face = /font-family:'Verdana'[^}]*roboto-400/;
+    expect(draw("gmail-android")).toMatch(face);
+    expect(draw("outlook-android")).not.toMatch(face);
+  });
+});

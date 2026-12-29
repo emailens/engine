@@ -1796,15 +1796,30 @@ const FONT_FAMILY =
   /(font-family\s*:\s*)((?:&quot;|'[^']*'|"[^"<>=]*"|[^;}"'<>!])+)/gi;
 const SYSTEM_NAMES = /^\s*(-apple-system|BlinkMacSystemFont|system-ui)\s*$/i;
 
+// Names the host has and the phone lacks: "Anton, Impact, 'Arial Narrow',
+// Arial" drew in Roboto on Android and Helvetica on iPhone, "Consolas, Menlo,
+// 'Courier New'" in the Courier one (Gmail on both and Yahoo Android, 6
+// captures, 2026-12-30). iPhones have Menlo. Outlook's phone apps drew Impact
+// (4 captures): they carry it, as they do Segoe UI.
+const ANDROID_LACKS = "Impact|Arial Narrow|Consolas|Menlo";
+const IPHONE_LACKS = "Impact|Arial Narrow|Consolas";
+const lackedFonts = (clientId: string) => {
+  if (hasSegoe(clientId)) return null;
+  const names = ["Segoe UI"];
+  if (clientId.endsWith("-ios")) names.push(IPHONE_LACKS);
+  if (/-android$|^samsung/.test(clientId)) names.push(ANDROID_LACKS);
+  return new RegExp(`^\\s*(&quot;|["'])?(${names.join("|")})`, "i");
+};
+
 /** Font stacks as the client's platform resolves them (shell included). */
 function platformFonts(html: string, clientId: string): string {
   const apple = isApple(clientId);
-  const segoe = hasSegoe(clientId);
-  if (segoe && !apple) return html;
+  const lacks = lackedFonts(clientId);
+  if (!lacks && !apple) return html;
   return html.replace(FONT_FAMILY, (whole, prop: string, value: string) => {
     const families = value.split(",");
     const kept = families
-      .filter((f) => segoe || !/^\s*(&quot;|["'])?Segoe UI/i.test(f))
+      .filter((f) => !lacks?.test(f))
       .map((f) => (apple && SYSTEM_NAMES.test(f) ? `'${APPLE_SYSTEM}'` : f));
     if (kept.join(",") === value) return whole;
     return `${prop}${kept.join(",").trim() || "sans-serif"}`;
@@ -1912,11 +1927,13 @@ const ANDROID_FONTS_TAG = `<style>${[
   "Helvetica",
   "Helvetica Neue",
 ]
+// Verdana the same: Roboto in both, itself in Outlook's (3 captures, 2026-12-30).
   .flatMap((family) =>
     [400, 700].flatMap((weight) =>
       [false, true].map((italic) => fontFace(family, "roboto", weight, italic)),
     ),
   )
+  "Verdana",
   .join("")}</style>`;
 
 const HTML_ESCAPES: Record<string, string> = {
