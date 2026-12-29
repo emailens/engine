@@ -43,3 +43,14 @@ describe.each(["yahoo-mail", "yahoo-mail-android"])("%s", (client) => {
 test("Gmail keeps the picture", () => {
   expect(transformForClient(QUOTED, "gmail-web").html).toContain("a.png");
 });
+
+// Real Outlook on iPhone, 2026-12-30, 2 captures: a picture and a gradient in
+// one background-image, neither drawn, as on Outlook for Android.
+test("Outlook iOS drops a declaration that holds a gradient", () => {
+  const { html } = transformForClient(
+    cover("url('https://x.test/a.png'),linear-gradient(#fff,#000)").replace("color:#111", "background-color:#dcc"),
+    "outlook-ios",
+  );
+  expect(html).not.toContain("gradient");
+  expect(html).toContain("#dcc");
+});

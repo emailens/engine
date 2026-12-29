@@ -839,6 +839,9 @@ const CLIENT_CONFIGS: Record<string, ClientTransformConfig> = {
   },
   "outlook-ios": {
     id: "outlook-ios",
+    // As on Android: a background-image listing a picture and a gradient drew
+    // neither, the colour under them showing (2 captures, 2026-12-30).
+    dropValues: GRADIENT,
     strippedProperties: OUTLOOK_WEB_STRIPPED,
     stripMode: "strip",
     inlineAndStripStyles: false,
