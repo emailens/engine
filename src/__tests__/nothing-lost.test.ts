@@ -128,7 +128,7 @@ test("Yahoo web drops a quoted stack above too, so the one above that decides", 
     const $ = cheerio.load(
       `<div style="font-family:${outer}"><div style="font-family:'Lora',Georgia"><p style="font-family:'Open Sans',Arial">Hi</p></div></div>`,
     );
-    return yahooFontSame($, $("p")[0]);
+    return yahooFontSame($, $("p")[0], "yahoo-mail");
   };
   expect(same("Arial")).toBe(true);
   expect(same("Georgia")).toBe(false);

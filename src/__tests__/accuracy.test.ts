@@ -817,7 +817,7 @@ describe("Analyzer Accuracy", () => {
     const falsePositives = warnings.filter(
       (w) =>
         w.property === "color" ||
-        (w.property === "font-family" && w.client !== "yahoo-mail") ||
+        (w.property === "font-family" && !["yahoo-mail", "yahoo-mail-android"].includes(w.client)) ||
         w.property === "text-align"
     );
     tracker.check(

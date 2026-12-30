@@ -170,27 +170,53 @@ const INSTALLED = new RegExp(
     "comic sans ms|brush script.*|copperplate.*|serif|monospace|cursive|fantasy)$",
 );
 
-/** Is this stack drawn in the font Yahoo puts there anyway? */
-function drawsAsYahoo(stack: string): boolean {
+/**
+ * The Android app's own font is Roboto, which a phone also draws for Arial,
+ * Helvetica and Verdana (shell.ts, DRAWS_ARIAL_AS_ROBOTO). The rest of its
+ * fonts are few: Segoe UI, Impact and Consolas fall through to the next name.
+ */
+const ROBOTO = /^(?:roboto|helvetica neue|helvetica|arial|verdana|tahoma|system-ui|sans-serif)$/;
+const ON_ANDROID = /^(?:georgia|times.*|palatino|baskerville|courier.*|monaco|serif|monospace|cursive|fantasy)$/;
+
+const YAHOO_FONTS = {
+  "yahoo-mail": { own: YAHOO_FONT, others: INSTALLED },
+  "yahoo-mail-android": { own: ROBOTO, others: ON_ANDROID },
+} satisfies Record<string, { own: RegExp; others: RegExp }>;
+export type YahooFontClient = keyof typeof YAHOO_FONTS;
+
+const MONOSPACE = /^(?:courier.*|consolas|menlo|monaco|lucida (?:console|sans typewriter)|sf ?mono.*|ui-monospace|monospace)$/;
+/** The browser draws these in monospace when no font is set. */
+const MONOSPACE_TAGS = new Set(["code", "pre", "kbd", "samp", "tt"]);
+
+/** What a stack is drawn in: Yahoo's own font, a monospace one, or another. */
+function yahooDraws(stack: string, client: YahooFontClient): "own" | "monospace" | "other" {
+  const { own, others } = YAHOO_FONTS[client];
   const names = stack.split(",").map((name) => bare(name).replace(/["']/g, "").trim());
-  const first = names.find((name) => YAHOO_FONT.test(name) || INSTALLED.test(name));
-  return first !== undefined && YAHOO_FONT.test(first);
+  const first = names.find((name) => own.test(name) || others.test(name)) ?? "";
+  if (own.test(first)) return "own";
+  return MONOSPACE.test(first) ? "monospace" : "other";
+}
+
+/** What the text gets once its own stack is dropped, from the nearest that says. */
+function yahooFallsTo($: CheerioAPI, el: AnyNode, client: YahooFontClient): ReturnType<typeof yahooDraws> {
+  for (const node of [el, ...$(el).parents().toArray()]) {
+    const stack = getStyleValue($(node).attr("style") ?? "", "font-family");
+    if (stack && !/["']/.test(stack)) return yahooDraws(stack, client);
+    if (MONOSPACE_TAGS.has($(node).prop("tagName")?.toLowerCase() ?? "")) return "monospace";
+  }
+  return "own";
 }
 
 /**
- * Yahoo web drops an inline stack that quotes a name. No web font loads there,
- * so a stack that falls to Arial or Helvetica looks the same without it: 49 of
- * 49 'Open Sans', 23 of 23 'Nunito' (fidelity bench 2026-11-09). Once dropped,
- * the text inherits, so the nearest stack above has to agree.
+ * Yahoo, web and Android, drops an inline stack that quotes a name. No web font
+ * loads there, so a stack that falls to Arial or Helvetica looks the same
+ * without it: 49 of 49 'Open Sans', 23 of 23 'Nunito' (fidelity bench
+ * 2026-11-09). Once dropped, the text inherits, so what it inherits has to
+ * agree: a code block kept its monospace in both (2026-12-23).
  */
-export function yahooFontSame($: CheerioAPI, el: AnyNode): boolean {
-  const own = getStyleValue($(el).attr("style") ?? "", "font-family") ?? "";
-  if (!drawsAsYahoo(own)) return false;
-  for (const parent of $(el).parents("[style]").toArray()) {
-    const above = getStyleValue($(parent).attr("style") ?? "", "font-family");
-    if (above && !/["']/.test(above)) return drawsAsYahoo(above);
-  }
-  return true;
+export function yahooFontSame($: CheerioAPI, el: AnyNode, client: YahooFontClient): boolean {
+  const own = yahooDraws(getStyleValue($(el).attr("style") ?? "", "font-family") ?? "", client);
+  return own !== "other" && own === yahooFallsTo($, el, client);
 }
 
 export function losesNothing($: CheerioAPI, el: AnyNode, style: string, prop: string): boolean {

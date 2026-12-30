@@ -810,24 +810,29 @@ export function analyzeEmailFromDom(
   // 7. Real Yahoo Mail web drops an inline font-family that names a quoted
   // font ('Courier New', 'SFMono-Regular'): the text falls back to Yahoo's
   // own font. The same stack unquoted, or in a <style> class, holds
-  // (Emailens probe, real-device run fTG7mRVMqloE, 2026-10-28). Gmail keeps
-  // all of them. The Yahoo apps are unobserved.
+  // (Emailens probe, real-device run fTG7mRVMqloE, 2026-10-28). The Android
+  // app drops it too (4 captures, 2026-12-30). Gmail keeps all of them.
   const quotedFonts = $("[style]")
     .toArray()
     .filter((el) =>
-      getStyleValues($(el).attr("style") || "", "font-family").some((v) => /['"]/.test(v)) &&
-      !yahooFontSame($, el),
+      getStyleValues($(el).attr("style") || "", "font-family").some((v) => /['"]/.test(v)),
     );
-  if (quotedFonts.length) {
-    const found = quotedFonts
+  const yahooFonts = [
+    { client: "yahoo-mail", name: "Yahoo Mail", instead: "Yahoo's own font" },
+    { client: "yahoo-mail-android", name: "Yahoo Mail Android", instead: "Roboto" },
+  ] as const;
+  for (const { client, name, instead } of yahooFonts) {
+    const lost = quotedFonts.filter((el) => !yahooFontSame($, el, client));
+    if (!lost.length) continue;
+    const found = lost
       .map((el) => locOfElement(el))
       .filter((l): l is SourceLocation => l !== undefined);
     addWarning({
       severity: "warning",
-      client: "yahoo-mail",
+      client,
       property: "font-family",
       message:
-        "Yahoo Mail drops an inline font-family that names a quoted font, like 'Courier New': that text shows in Yahoo's own font instead.",
+        `${name} drops an inline font-family that names a quoted font, like 'Courier New': that text shows in ${instead} instead.`,
       suggestion:
         "Write the font names without quotes (font-family:Courier New,Consolas,monospace), or set the stack in a <style> class, which Yahoo keeps.",
       ...(found.length

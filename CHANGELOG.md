@@ -9,6 +9,14 @@
   `background` attribute that brings it back. Silent when that attribute or the
   `background` shorthand draws the picture already. 0.19.12 said this was
   reported; only the transform's own warnings carried it.
+- The analysis warns for Yahoo on Android too when an inline `font-family` names
+  a font in quotes. Silent when the phone draws the stack in Roboto anyway, as it
+  does Arial, Helvetica and Verdana.
+
+### Fixed
+
+- That warning, on the web as well, is silent in `<code>`, `<pre>` and other text
+  that falls back to monospace: a dropped monospace stack loses nothing there.
 
 ## 0.19.12 - 2026-12-30
 
