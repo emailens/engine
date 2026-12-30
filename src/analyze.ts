@@ -32,6 +32,7 @@ import { applyIntent, SQUARE_CORNERS } from "./intent-score";
 import { findWordHiddenText } from "./word-hidden-text";
 import { findGluedColors } from "./word-layout";
 import { losesNothing, reached, ruleLosesNothing, yahooFontSame } from "./nothing-lost";
+import { QUOTED_URL_CLIENTS, quotedPicturesLost } from "./yahoo-background";
 
 /** The one client that reads conditional comments. */
 const WORD_ENGINE_CLIENT = "outlook-windows-legacy";
@@ -836,6 +837,30 @@ export function analyzeEmailFromDom(
           })
         : {}),
     });
+  }
+
+  // 7b. The picture Yahoo drops for the same quotes (see yahoo-background.ts).
+  const lostPictures = quotedPicturesLost($);
+  if (lostPictures.length) {
+    const found = lostPictures
+      .map(({ el }) => locOfElement(el))
+      .filter((l): l is SourceLocation => l !== undefined);
+    const { url } = lostPictures[0];
+    for (const client of EMAIL_CLIENTS.filter((c) => (QUOTED_URL_CLIENTS as readonly string[]).includes(c.id))) {
+      addWarning({
+        severity: "warning",
+        client: client.id,
+        property: "background-image",
+        message: `${client.name} drops an inline background-image whose URL is in quotes: the picture is missing there.`,
+        suggestion: `Set the picture with the background attribute of the table or cell as well: background="${url.length > 120 ? "https://…" : url}".`,
+        ...(found.length
+          ? occurrenceFields({
+              locs: found.slice(0, MAX_WARNING_LOCATIONS),
+              truncated: found.length > MAX_WARNING_LOCATIONS,
+            })
+          : {}),
+      });
+    }
   }
 
   // 8. An image no inbox can load: a relative path has no page to resolve

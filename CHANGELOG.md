@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- The analysis warns when Yahoo, on the web and Android, loses a picture set by
+  an inline `background-image` whose URL is in quotes, and gives the
+  `background` attribute that brings it back. Silent when that attribute or the
+  `background` shorthand draws the picture already. 0.19.12 said this was
+  reported; only the transform's own warnings carried it.
+
 ## 0.19.12 - 2026-12-30
 
 ### Fixed

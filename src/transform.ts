@@ -17,6 +17,7 @@ import { hideWordHiddenText } from "./word-hidden-text";
 import { applyWordBoxModel, prepareWordSource } from "./word-layout";
 import { MAX_HTML_SIZE } from "./constants";
 import { shouldPreserveSelector, applyTargetingSimulation } from "./rules/targeting-matchers";
+import { QUOTED_URL } from "./yahoo-background";
 import { OBSERVED_OVERRIDES } from "./rules/observed-overrides";
 
 // =============================================================================
@@ -681,13 +682,8 @@ const TEXT_FILL = /^-webkit-text-fill-color$/i;
 // <style>, so it may be the account's kind: not modelled.
 const TEXT_FILL_AND_SMALL_CAPS = /^(?:-webkit-text-fill-color|font-variant-caps)$/i;
 const GRADIENT = /(?:linear|radial)-gradient\(/i;
-// Yahoo drops an inline `background-image:url('...')`, web and Android alike:
-// text a client was meant to hide under that picture showed in 4 captures of
-// each (2026-12-30), and AliExpress's 600x64 cell computed `none` in Yahoo web,
-// its url in Gmail and Proton (fidelity bench, 2026-11-09). A `background`
-// attribute paints. A url without quotes has no capture and is kept.
 const YAHOO_QUOTED_BACKGROUND = {
-  value: /url\(\s*['"]/i,
+  value: QUOTED_URL,
   why: "an inline background-image whose url is in quotes. Set the picture with the background attribute of the table or cell.",
 };
 const YAHOO_IOS_STRIPPED = new Set([...YAHOO_STRIPPED, "opacity"]);
