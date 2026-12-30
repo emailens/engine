@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.19.12 - 2026-12-30
+
+### Fixed
+
+Measured on real screenshots of emails 600 to 900px wide on phones, and of
+Outlook Classic on two machines:
+
+- Yahoo, web and Android: an inline `background-image` whose URL is in quotes is
+  not drawn, and the preview now says so. The `background` shorthand and the
+  `background` attribute still draw.
+- Yahoo on Android: an inline `font-family` that names a font in quotes is
+  dropped whole, as on the web.
+- Outlook on iPhone: gradients are not drawn, as on Android.
+- Outlook Classic: `font-family: inherit` draws in Cambria.
+- Outlook Classic: a VML shape that holds another shape loses the text in it
+  too. Only the inner shape is left, blank.
+- Design check, phones: a too-wide email is shrunk the way each app does it.
+  Gmail and Outlook keep their margins full size, iPhone Mail shrinks the whole
+  email, and Yahoo on Android stops at 54% and cuts the rest.
+- Design check, phones: Impact, Arial Narrow and Consolas fall to the next font
+  where the phone does not have them, and Verdana is Roboto in Gmail and Yahoo
+  on Android.
+- Design check, Outlook Classic: a width on the body is ignored, and IBM Plex
+  Mono is drawn.
+
+### Changed
+
+- `designDoc` takes the page margin as a fourth argument, from `frameOf`.
+- New `fitStyle`, the style that fits an email's page to its phone.
+
 ## 0.19.11 - 2026-12-28
 
 ### Fixed
